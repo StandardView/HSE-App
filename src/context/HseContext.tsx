@@ -1474,20 +1474,42 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       throw new Error('فقط مدیر ارشد یا مدیر HSE مجاز به افزودن موقعیت مکانی است.');
     }
     const now = new Date().toISOString();
-    const newLoc: HotelLocation = {
+    const sb = environment === 'production' ? getSupabaseClient() : null;
+    if (environment === 'production' && !sb) {
+      throw new Error('اتصال Supabase برقرار نیست؛ موقعیت مکانی در محیط عملیاتی ذخیره نشد.');
+    }
+
+    let newLoc: HotelLocation = {
       ...loc,
       id: makeUuid(),
       organization_id: snapshot.organization.id,
       created_at: now,
       updated_at: now,
     };
+    if (sb) {
+      const { data, error } = await sb.from('locations').insert({
+        organization_id: snapshot.organization.id,
+        code: loc.code,
+        name: loc.name,
+        floor_or_zone: loc.floor_or_zone,
+        category: loc.category,
+        is_active: loc.is_active,
+      }).select('*').single();
+      if (error || !data) throw new Error(error?.message || 'ذخیره موقعیت مکانی در پایگاه داده مرکزی ناموفق بود.');
+      newLoc = {
+        id: data.id, organization_id: data.organization_id, code: data.code,
+        name: data.name, floor_or_zone: data.floor_or_zone, category: data.category,
+        is_active: data.is_active, created_at: data.created_at, updated_at: data.updated_at,
+      };
+    }
+
     const nextSnap: HseDatabaseSnapshot = {
       ...snapshot,
       locations: [newLoc, ...snapshot.locations],
       auditEvents: appendAudit(snapshot, 'افزودن موقعیت مکانی جدید', 'location', newLoc.id, newLoc.name),
     };
     await persistSnapshot(nextSnap);
-    showToast('success', `موقعیت «${newLoc.name}» اضافه شد.`);
+    showToast('success', `موقعیت «${newLoc.name}» در ${sb ? 'پایگاه داده مرکزی' : 'محیط دمو'} ذخیره شد.`);
   };
 
   const toggleLocationActive: HseContextValue['toggleLocationActive'] = async (id) => {
@@ -1495,10 +1517,23 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!canManageLocationsAndDepts(user.role)) {
       throw new Error('عدم دسترسی برای تغییر وضعیت موقعیت.');
     }
+    const existing = snapshot.locations.find((l) => l.id === id);
+    if (!existing) throw new Error('موقعیت مکانی یافت نشد.');
     const now = new Date().toISOString();
+    const nextActive = !existing.is_active;
+    const sb = environment === 'production' ? getSupabaseClient() : null;
+    if (environment === 'production' && !sb) {
+      throw new Error('اتصال Supabase برقرار نیست؛ وضعیت موقعیت تغییر نکرد.');
+    }
+    if (sb) {
+      const { error } = await sb.from('locations')
+        .update({ is_active: nextActive, updated_at: now })
+        .eq('id', id).eq('organization_id', snapshot.organization.id);
+      if (error) throw new Error(error.message || 'به‌روزرسانی موقعیت در پایگاه داده مرکزی ناموفق بود.');
+    }
     const nextSnap: HseDatabaseSnapshot = {
       ...snapshot,
-      locations: snapshot.locations.map((l) => (l.id === id ? { ...l, is_active: !l.is_active, updated_at: now } : l)),
+      locations: snapshot.locations.map((l) => (l.id === id ? { ...l, is_active: nextActive, updated_at: now } : l)),
       auditEvents: appendAudit(snapshot, 'تغییر وضعیت فعال/غیرفعال موقعیت', 'location', id, 'تغییر وضعیت مکانی'),
     };
     await persistSnapshot(nextSnap);
@@ -1511,20 +1546,41 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       throw new Error('فقط مدیر ارشد یا مدیر HSE مجاز به تعریف واحد است.');
     }
     const now = new Date().toISOString();
-    const newDept: Department = {
+    const sb = environment === 'production' ? getSupabaseClient() : null;
+    if (environment === 'production' && !sb) {
+      throw new Error('اتصال Supabase برقرار نیست؛ واحد در محیط عملیاتی ذخیره نشد.');
+    }
+
+    let newDept: Department = {
       ...dept,
       id: makeUuid(),
       organization_id: snapshot.organization.id,
       created_at: now,
       updated_at: now,
     };
+    if (sb) {
+      const { data, error } = await sb.from('departments').insert({
+        organization_id: snapshot.organization.id,
+        code: dept.code,
+        name: dept.name,
+        manager_name: dept.manager_name,
+        status: dept.status,
+      }).select('*').single();
+      if (error || !data) throw new Error(error?.message || 'ذخیره واحد در پایگاه داده مرکزی ناموفق بود.');
+      newDept = {
+        id: data.id, organization_id: data.organization_id, code: data.code,
+        name: data.name, manager_name: data.manager_name || '', status: data.status,
+        created_at: data.created_at, updated_at: data.updated_at,
+      };
+    }
+
     const nextSnap: HseDatabaseSnapshot = {
       ...snapshot,
       departments: [...snapshot.departments, newDept],
       auditEvents: appendAudit(snapshot, 'افزودن واحد جدید', 'department', newDept.id, newDept.name),
     };
     await persistSnapshot(nextSnap);
-    showToast('success', `واحد «${newDept.name}» ثبت شد.`);
+    showToast('success', `واحد «${newDept.name}» در ${sb ? 'پایگاه داده مرکزی' : 'محیط دمو'} ذخیره شد.`);
   };
 
   const addUserProfile: HseContextValue['addUserProfile'] = async (u) => {
