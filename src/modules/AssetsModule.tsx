@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import QRCode from 'qrcode';
 import {
   Download,
-  Edit3,
+  Pencil,
   Package,
   Plus,
   Printer,
@@ -584,7 +584,7 @@ export const AssetsModule: React.FC = () => {
             {canEdit && (
               <div className="flex justify-end">
                 <button type="button" onClick={() => openEditAsset(activeAsset)} className={UI_BTN_SECONDARY}>
-                  <Edit3 className="w-4 h-4" />
+                  <Pencil className="w-4 h-4" />
                   <span>ویرایش شناسنامه</span>
                 </button>
               </div>
