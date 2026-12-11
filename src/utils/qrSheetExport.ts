@@ -90,6 +90,7 @@ async function renderSheets(assets: Asset[], locations: HotelLocation[]): Promis
 }
 
 function bytesFromString(value: string): Uint8Array { return new TextEncoder().encode(value); }
+function asArrayBuffer(bytes: Uint8Array): ArrayBuffer { const copy = new Uint8Array(bytes.length); copy.set(bytes); return copy.buffer; }
 function concatBytes(parts: Uint8Array[]): Uint8Array {
   const total = parts.reduce((sum, part) => sum + part.length, 0);
   const result = new Uint8Array(total);
@@ -130,7 +131,7 @@ function makePdf(jpegs: Uint8Array[]): Blob {
   for (let i = 1; i < objects.length; i++) xref += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
   xref += `trailer\n<< /Size ${objects.length} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
   parts.push(bytesFromString(xref));
-  return new Blob(parts, { type: 'application/pdf' });
+  return new Blob(parts.map(asArrayBuffer), { type: 'application/pdf' });
 }
 
 function crc32(data: Uint8Array): number {
@@ -170,7 +171,7 @@ function makeZip(files: { name: string; data: Uint8Array }[]): Blob {
   const ev = viewOf(end);
   ev.setUint32(0, 0x06054b50, true); ev.setUint16(8, files.length, true); ev.setUint16(10, files.length, true);
   ev.setUint32(12, centralBytes.length, true); ev.setUint32(16, offset, true);
-  return new Blob([...local, centralBytes, end], { type: 'application/zip' });
+  return new Blob([...local, centralBytes, end].map(asArrayBuffer), { type: 'application/zip' });
 }
 
 export async function downloadQrSheetPngZip(assets: Asset[], locations: HotelLocation[]): Promise<void> {
