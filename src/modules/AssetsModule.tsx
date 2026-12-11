@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import QRCode from 'qrcode';
 import {
   Download,
+  Edit3,
   Package,
   Plus,
   Printer,
@@ -49,6 +50,7 @@ export const AssetsModule: React.FC = () => {
     selectedAssetQrTarget,
     setSelectedAssetQrTarget,
     registerAsset,
+    updateAsset,
     importAssetsBulk,
     recordAssetInspection,
     showToast,
@@ -62,6 +64,15 @@ export const AssetsModule: React.FC = () => {
   const [selectedAsset, setSelectedAsset] = useState<Asset | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [showNewModal, setShowNewModal] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [eName, setEName] = useState('');
+  const [eType, setEType] = useState<AssetType>('fire_extinguisher');
+  const [eLoc, setELoc] = useState('');
+  const [eDept, setEDept] = useState('');
+  const [eMfg, setEMfg] = useState('');
+  const [eModel, setEModel] = useState('');
+  const [eSerial, setESerial] = useState('');
+  const [eFreq, setEFreq] = useState<Asset['inspection_frequency']>('monthly');
 
   // Asset inspection form inside modal
   const [inspCond, setInspCond] = useState<AssetInspection['condition_result']>('operational');
@@ -172,6 +183,38 @@ export const AssetsModule: React.FC = () => {
     }
     setSelectedAsset(found);
     setQrInput('');
+  };
+
+  const openEditAsset = (asset: Asset) => {
+    setEName(asset.name);
+    setEType(asset.asset_type);
+    setELoc(asset.location_id);
+    setEDept(asset.department_id);
+    setEMfg(asset.manufacturer || '');
+    setEModel(asset.model || '');
+    setESerial(asset.serial_number || '');
+    setEFreq(asset.inspection_frequency);
+    setShowEditModal(true);
+  };
+
+  const handleUpdateAsset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeAsset) return;
+    try {
+      await updateAsset(activeAsset.id, {
+        name: eName,
+        asset_type: eType,
+        location_id: eLoc,
+        department_id: eDept,
+        manufacturer: eMfg,
+        model: eModel,
+        serial_number: eSerial,
+        inspection_frequency: eFreq,
+      });
+      setShowEditModal(false);
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'خطا در ویرایش شناسنامه تجهیز');
+    }
   };
 
   const handleRegisterAsset = async (e: React.FormEvent) => {
@@ -538,6 +581,14 @@ export const AssetsModule: React.FC = () => {
       >
         {activeAsset && (
           <div className="space-y-5 text-xs">
+            {canEdit && (
+              <div className="flex justify-end">
+                <button type="button" onClick={() => openEditAsset(activeAsset)} className={UI_BTN_SECONDARY}>
+                  <Edit3 className="w-4 h-4" />
+                  <span>ویرایش شناسنامه</span>
+                </button>
+              </div>
+            )}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-center border-b border-[#EDF1F5] dark:border-slate-800 pb-5">
               <div className="sm:col-span-2 grid grid-cols-2 gap-3">
                 <div className="p-2.5 rounded-lg bg-[#F8FAFC] dark:bg-slate-800/60 border border-[#EDF1F5] dark:border-slate-800">
@@ -664,6 +715,77 @@ export const AssetsModule: React.FC = () => {
             </div>
           </div>
         )}
+      </Modal>
+
+      {/* Edit Asset Master Data Modal */}
+      <Modal
+        open={showEditModal}
+        onClose={() => setShowEditModal(false)}
+        title="ویرایش شناسنامه تجهیز"
+        subtitle={activeAsset ? `${activeAsset.asset_code} · ${activeAsset.qr_token}` : ''}
+        maxWidthClass="max-w-lg"
+      >
+        <form onSubmit={handleUpdateAsset} className="space-y-4">
+          <div>
+            <label className={UI_LABEL_CLASS}>نام تجهیز <span className="text-[#DC2626]">*</span></label>
+            <input type="text" required value={eName} onChange={(e) => setEName(e.target.value)} className={UI_INPUT_CLASS} />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className={UI_LABEL_CLASS}>نوع تجهیز</label>
+              <select value={eType} onChange={(e) => setEType(e.target.value as AssetType)} className={UI_INPUT_CLASS}>
+                {Object.entries(ASSET_TYPE_LABELS).map(([k, v]) => (
+                  <option key={k} value={k}>{v}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className={UI_LABEL_CLASS}>دوره بازرسی</label>
+              <select value={eFreq} onChange={(e) => setEFreq(e.target.value as Asset['inspection_frequency'])} className={UI_INPUT_CLASS}>
+                <option value="daily">روزانه</option>
+                <option value="weekly">هفتگی</option>
+                <option value="monthly">ماهانه</option>
+                <option value="quarterly">فصلی</option>
+                <option value="annual">سالانه</option>
+              </select>
+            </div>
+            <div>
+              <label className={UI_LABEL_CLASS}>موقعیت مکانی</label>
+              <select value={eLoc} onChange={(e) => setELoc(e.target.value)} className={UI_INPUT_CLASS}>
+                {snapshot.locations.filter((l) => l.is_active || l.id === eLoc).map((l) => (
+                  <option key={l.id} value={l.id}>{l.name}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className={UI_LABEL_CLASS}>واحد بهره‌بردار</label>
+              <select value={eDept} onChange={(e) => setEDept(e.target.value)} className={UI_INPUT_CLASS}>
+                {snapshot.departments.map((d) => (
+                  <option key={d.id} value={d.id}>{d.name}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className={UI_LABEL_CLASS}>سازنده</label>
+              <input type="text" value={eMfg} onChange={(e) => setEMfg(e.target.value)} className={UI_INPUT_CLASS} />
+            </div>
+            <div>
+              <label className={UI_LABEL_CLASS}>مدل</label>
+              <input type="text" value={eModel} onChange={(e) => setEModel(e.target.value)} className={UI_INPUT_CLASS} />
+            </div>
+            <div className="sm:col-span-2">
+              <label className={UI_LABEL_CLASS}>شماره سریال</label>
+              <input type="text" value={eSerial} onChange={(e) => setESerial(e.target.value)} className={UI_INPUT_CLASS} />
+            </div>
+          </div>
+          <p className="text-[11px] text-[#64748B]">
+            کد تجهیز، شناسه QR، وضعیت عملیاتی و تاریخچه بازرسی در این فرم تغییر نمی‌کنند.
+          </p>
+          <div className="flex justify-end gap-2.5 pt-3 border-t border-[#EDF1F5] dark:border-slate-800">
+            <button type="button" onClick={() => setShowEditModal(false)} className={UI_BTN_SECONDARY}>انصراف</button>
+            <button type="submit" className={UI_BTN_PRIMARY}>ذخیره تغییرات</button>
+          </div>
+        </form>
       </Modal>
 
       {/* New Asset Modal */}
