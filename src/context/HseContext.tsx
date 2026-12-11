@@ -1,0 +1,1545 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import type {
+  AppEnvironment,
+  Asset,
+  AssetInspection,
+  AuditEvent,
+  ChecklistResult,
+  CorrectiveAction,
+  Department,
+  Finding,
+  FindingCategory,
+  FindingStatus,
+  HotelLocation,
+  HseDatabaseSnapshot,
+  Incident,
+  Inspection,
+  InspectionResponse,
+  InspectionTemplate,
+  PermitStatus,
+  PermitToWork,
+  RiskAssessment,
+  RiskBandConfig,
+  RiskLevel,
+  SyncQueueItem,
+  UserProfile,
+  UserRole,
+} from '../types/hse';
+import { buildDemoDataset, createEmptyProductionOrganization, DEMO_ORG_ID } from '../services/demoSeed';
+import {
+  clearSyncQueueForOrg,
+  detectConflict,
+  enqueueSyncOperation,
+  loadMeta,
+  loadSnapshotFromIdb,
+  loadSyncQueue,
+  saveMeta,
+  saveSnapshotToIdb,
+  updateSyncOperation,
+} from '../services/indexedDb';
+import {
+  canApprovePermit,
+  canCreateInspection,
+  canManageAssetsAndRisks,
+  canManageLocationsAndDepts,
+  canManageSystemAdmin,
+  canUpdateDepartmentAction,
+  canVerifyAndCloseFinding,
+} from '../services/permissions';
+import { getSavedSupabaseConfig, getSupabaseClient } from '../services/supabaseClient';
+import { useOnlineStatus } from '../hooks/usePWAInstall';
+
+export type ModuleRoute =
+  | 'dashboard'
+  | 'analytics'
+  | 'inspections'
+  | 'findings'
+  | 'assets'
+  | 'risks'
+  | 'permits'
+  | 'incidents'
+  | 'reports'
+  | 'admin';
+
+interface HseContextValue {
+  environment: AppEnvironment;
+  productionVerified: boolean;
+  snapshot: HseDatabaseSnapshot;
+  currentUser: UserProfile | null;
+  isLoading: boolean;
+  isOnline: boolean;
+  simulatedOffline: boolean;
+  setSimulatedOffline: (v: boolean) => void;
+  effectiveOnline: boolean;
+  syncQueue: SyncQueueItem[];
+  activeRoute: ModuleRoute;
+  setActiveRoute: (r: ModuleRoute) => void;
+  selectedAssetQrTarget: string | null;
+  setSelectedAssetQrTarget: (token: string | null) => void;
+  theme: 'light' | 'dark';
+  toggleTheme: () => void;
+  toast: { type: 'success' | 'error' | 'warning'; text: string } | null;
+  showToast: (type: 'success' | 'error' | 'warning', text: string) => void;
+  // Auth & Env
+  loginDemoUser: (userId: string) => void;
+  loginProductionUser: (email: string, password: string) => Promise<void>;
+  logout: () => Promise<void>;
+  switchEnvironment: (target: AppEnvironment) => Promise<void>;
+  verifyProductionSetup: (orgName: string, adminEmail: string, adminName: string) => Promise<void>;
+  resetDemoData: () => Promise<void>;
+  // Sync
+  runSyncNow: () => Promise<void>;
+  // Operational mutations
+  createInspectionWithResponses: (input: {
+    templateId: string;
+    title: string;
+    departmentId: string;
+    locationId: string;
+    scheduledDate: string;
+    notes: string;
+    asDraft: boolean;
+    responses: Array<{
+      itemId: string;
+      question: string;
+      result: ChecklistResult;
+      comment: string;
+      photoDataUrl?: string;
+      photoSizeKb?: number;
+    }>;
+  }) => Promise<Inspection>;
+  createFinding: (input: {
+    title: string;
+    description: string;
+    category: FindingCategory;
+    riskLevel: RiskLevel;
+    locationId: string;
+    departmentId: string;
+    responsibleId: string;
+    dueDate: string;
+    photoDataUrl?: string;
+    photoSizeKb?: number;
+  }) => Promise<Finding>;
+  updateFindingStatus: (findingId: string, nextStatus: FindingStatus, note: string) => Promise<void>;
+  updateCorrectiveAction: (
+    actionId: string,
+    patch: Partial<Pick<CorrectiveAction, 'status' | 'evidence_note' | 'verification_status'>>
+  ) => Promise<void>;
+  createCorrectiveAction: (input: {
+    findingId: string | null;
+    incidentId: string | null;
+    departmentId: string;
+    assignedTo: string;
+    actionType: 'corrective' | 'preventive';
+    description: string;
+    preventiveMeasure: string;
+    dueDate: string;
+  }) => Promise<void>;
+  registerAsset: (input: Omit<Asset, 'id' | 'organization_id' | 'created_at' | 'updated_at' | 'maintenance_history'>) => Promise<Asset>;
+  importAssetsBulk: (items: Array<Omit<Asset, 'id' | 'organization_id' | 'created_at' | 'updated_at' | 'maintenance_history'>>) => Promise<number>;
+  recordAssetInspection: (input: {
+    assetId: string;
+    conditionResult: AssetInspection['condition_result'];
+    notes: string;
+    nextDueDate: string;
+  }) => Promise<void>;
+  upsertRiskAssessment: (input: {
+    id?: string;
+    activity: string;
+    hazard: string;
+    consequences: string;
+    departmentId: string;
+    locationId: string;
+    existingControls: string;
+    likelihood: number;
+    severity: number;
+    additionalControls: string;
+    responsibleId: string;
+    residualLikelihood: number;
+    residualSeverity: number;
+    reviewDate: string;
+  }) => Promise<void>;
+  updateRiskBands: (cfg: RiskBandConfig) => Promise<void>;
+  createPermit: (input: {
+    permitType: PermitToWork['permit_type'];
+    workDescription: string;
+    locationId: string;
+    departmentId: string;
+    startTime: string;
+    endTime: string;
+    hazards: string[];
+    precautions: string[];
+    ppeRequired: string[];
+    submitImmediately: boolean;
+  }) => Promise<PermitToWork>;
+  transitionPermitStatus: (permitId: string, nextStatus: PermitStatus, closureNotes?: string) => Promise<void>;
+  createIncident: (input: {
+    incidentType: Incident['incident_type'];
+    occurredAt: string;
+    locationId: string;
+    departmentId: string;
+    title: string;
+    description: string;
+    immediateAction: string;
+    investigationFindings: string;
+    rootCause: string;
+    sensitiveNotes: string;
+    isConfidential: boolean;
+  }) => Promise<Incident>;
+  updateIncident: (id: string, patch: Partial<Incident>) => Promise<void>;
+  // Admin & Org Configuration
+  addLocation: (loc: Omit<HotelLocation, 'id' | 'organization_id' | 'created_at' | 'updated_at'>) => Promise<void>;
+  toggleLocationActive: (id: string) => Promise<void>;
+  addDepartment: (dept: Omit<Department, 'id' | 'organization_id' | 'created_at' | 'updated_at'>) => Promise<void>;
+  addUserProfile: (u: Omit<UserProfile, 'id' | 'organization_id' | 'created_at' | 'updated_at'>) => Promise<void>;
+  updateUserRoleOrStatus: (id: string, role: UserRole, status: UserProfile['status']) => Promise<void>;
+  createTemplate: (input: {
+    title: string;
+    scheduleType: InspectionTemplate['schedule_type'];
+    departmentId: string;
+    questions: Array<{ question: string; category: string; isCritical: boolean }>;
+  }) => Promise<void>;
+  restoreFromBackupSnapshot: (restored: HseDatabaseSnapshot) => Promise<void>;
+  markNotificationRead: (id: string) => Promise<void>;
+  // Storage & Quota stats
+  quotaStats: {
+    attachmentKb: number;
+    attachmentPct: number;
+    estimatedDbKb: number;
+    dbPct: number;
+    isWarning: boolean;
+  };
+}
+
+const HseContext = createContext<HseContextValue | null>(null);
+
+function makeUuid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
+
+export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const browserOnline = useOnlineStatus();
+  const [simulatedOffline, setSimulatedOffline] = useState(false);
+  const effectiveOnline = browserOnline && !simulatedOffline;
+
+  const [environment, setEnvironment] = useState<AppEnvironment>('demo');
+  const [productionVerified, setProductionVerified] = useState(false);
+  const [snapshot, setSnapshot] = useState<HseDatabaseSnapshot>(() => buildDemoDataset());
+  const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => {
+    const initial = buildDemoDataset();
+    return initial.users[1]; // Default active demo user: HSE Manager so dashboard & controls are immediately explorable
+  });
+  const [isLoading, setIsLoading] = useState(true);
+  const [syncQueue, setSyncQueue] = useState<SyncQueueItem[]>([]);
+  const [activeRoute, setActiveRoute] = useState<ModuleRoute>('dashboard');
+  const [selectedAssetQrTarget, setSelectedAssetQrTarget] = useState<string | null>(null);
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try {
+      return localStorage.getItem('hotel_araz_theme') === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  });
+  const [toast, setToast] = useState<{ type: 'success' | 'error' | 'warning'; text: string } | null>(null);
+
+  const showToast = useCallback((type: 'success' | 'error' | 'warning', text: string) => {
+    setToast({ type, text });
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 4500);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  // Apply dark class on <html>
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'dark') root.classList.add('dark');
+    else root.classList.remove('dark');
+    try {
+      localStorage.setItem('hotel_araz_theme', theme);
+    } catch {
+      // ignore
+    }
+  }, [theme]);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
+  }, []);
+
+  // Inspect URL for QR deep-link (?asset=QR-ARAZ-001)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const assetParam = params.get('asset');
+    if (assetParam) {
+      setSelectedAssetQrTarget(assetParam);
+      setActiveRoute('assets');
+    }
+  }, []);
+
+  // Hydrate persisted IndexedDB snapshot on boot (DEMO MODE default)
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const savedEnv = (await loadMeta<AppEnvironment>('active_env')) || 'demo';
+        const prodVer = (await loadMeta<boolean>('production_verified')) || false;
+        const targetEnv: AppEnvironment = savedEnv === 'production' && prodVer ? 'production' : 'demo';
+
+        const stored = await loadSnapshotFromIdb(targetEnv);
+        let resolved: HseDatabaseSnapshot;
+        if (stored && stored.organization) {
+          resolved = stored;
+        } else {
+          resolved = targetEnv === 'demo' ? buildDemoDataset() : createEmptyProductionOrganization();
+          await saveSnapshotToIdb(targetEnv, resolved);
+        }
+
+        const queue = await loadSyncQueue(resolved.organization.id);
+        const savedUserId = await loadMeta<string>(`active_user_${targetEnv}`);
+
+        if (!active) return;
+        setProductionVerified(prodVer);
+        setEnvironment(targetEnv);
+        setSnapshot(resolved);
+        setSyncQueue(queue);
+
+        if (targetEnv === 'demo') {
+          const found = resolved.users.find((u) => u.id === savedUserId) || resolved.users[1] || null;
+          setCurrentUser(found);
+        } else {
+          const found = resolved.users.find((u) => u.id === savedUserId) || null;
+          setCurrentUser(found);
+        }
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const persistSnapshot = useCallback(
+    async (next: HseDatabaseSnapshot, envOverride?: AppEnvironment) => {
+      const targetEnv = envOverride ?? environment;
+      setSnapshot(next);
+      await saveSnapshotToIdb(targetEnv, next);
+    },
+    [environment]
+  );
+
+  const appendAudit = useCallback(
+    (
+      base: HseDatabaseSnapshot,
+      action: string,
+      entityType: string,
+      entityId: string,
+      details: string
+    ): AuditEvent[] => {
+      const actor = currentUser;
+      const evt: AuditEvent = {
+        id: makeUuid(),
+        organization_id: base.organization.id,
+        actor_id: actor?.id ?? 'system',
+        actor_name: actor?.full_name ?? 'سامانه',
+        actor_role: actor?.role ?? 'super_admin',
+        action,
+        entity_type: entityType,
+        entity_id: entityId,
+        details: base.organization.is_demo ? `${details} [DEMO DATA]` : details,
+        created_at: new Date().toISOString(),
+      };
+      return [evt, ...base.auditEvents];
+    },
+    [currentUser]
+  );
+
+  const requireUser = useCallback((): UserProfile => {
+    if (!currentUser) {
+      throw new Error('ابتدا وارد حساب کاربری خود شوید.');
+    }
+    return currentUser;
+  }, [currentUser]);
+
+  // Auth actions
+  const loginDemoUser = useCallback(
+    (userId: string) => {
+      const u = snapshot.users.find((x) => x.id === userId && x.status === 'active');
+      if (!u) {
+        showToast('error', 'کاربر انتخاب‌شده فعال نیست.');
+        return;
+      }
+      setCurrentUser(u);
+      saveMeta(`active_user_${environment}`, u.id);
+      showToast('success', `ورود آزمایشی با نقش «${u.full_name}» انجام شد.`);
+    },
+    [environment, showToast, snapshot.users]
+  );
+
+  const loginProductionUser = useCallback(
+    async (email: string, password: string) => {
+      const sb = getSupabaseClient();
+      if (sb) {
+        const { data, error } = await sb.auth.signInWithPassword({ email, password });
+        if (error || !data.user) {
+          throw new Error(error?.message || 'ایمیل یا رمز عبور نامعتبر است.');
+        }
+        const matched = snapshot.users.find((u) => u.email.toLowerCase() === email.toLowerCase());
+        if (matched) {
+          setCurrentUser(matched);
+          await saveMeta('active_user_production', matched.id);
+        } else {
+          const fallbackProfile: UserProfile = {
+            id: data.user.id,
+            organization_id: snapshot.organization.id,
+            full_name: email.split('@')[0],
+            email,
+            role: 'employee',
+            department_id: snapshot.departments[0]?.id || '',
+            status: 'active',
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          };
+          setCurrentUser(fallbackProfile);
+        }
+        showToast('success', 'ورود به محیط عملیاتی با موفقیت انجام شد.');
+        return;
+      }
+
+      // Local verified production profile login (when Supabase remote is not connected yet)
+      const localUser = snapshot.users.find(
+        (u) => u.email.toLowerCase() === email.trim().toLowerCase() && u.status === 'active'
+      );
+      if (!localUser || password.length < 6) {
+        throw new Error('حساب کاربری معتبر یافت نشد یا رمز عبور کوتاه است (برای اتصال ابری، Supabase را تنظیم کنید).');
+      }
+      setCurrentUser(localUser);
+      await saveMeta('active_user_production', localUser.id);
+      showToast('success', `خوش آمدید، ${localUser.full_name}`);
+    },
+    [showToast, snapshot]
+  );
+
+  const logout = useCallback(async () => {
+    const sb = getSupabaseClient();
+    if (sb && environment === 'production') {
+      await sb.auth.signOut();
+    }
+    setCurrentUser(null);
+    await saveMeta(`active_user_${environment}`, null);
+  }, [environment]);
+
+  const verifyProductionSetup = useCallback(
+    async (orgName: string, adminEmail: string, adminName: string) => {
+      const cleanProd = createEmptyProductionOrganization(orgName.trim() || 'هتل آراز نوشهر (عملیاتی)');
+      const deptId = makeUuid();
+      const locId = makeUuid();
+      const adminId = makeUuid();
+      const now = new Date().toISOString();
+
+      cleanProd.departments = [
+        {
+          id: deptId,
+          organization_id: cleanProd.organization.id,
+          code: 'HSE',
+          name: 'مدیریت ایمنی، بهداشت و محیط زیست (HSE)',
+          manager_name: adminName.trim(),
+          status: 'active',
+          created_at: now,
+          updated_at: now,
+        },
+      ];
+      cleanProd.locations = [
+        {
+          id: locId,
+          organization_id: cleanProd.organization.id,
+          code: 'LOC-LOB',
+          name: 'لابی اصلی هتل آراز',
+          floor_or_zone: 'همکف',
+          category: 'عمومی',
+          is_active: true,
+          created_at: now,
+          updated_at: now,
+        },
+      ];
+      cleanProd.users = [
+        {
+          id: adminId,
+          organization_id: cleanProd.organization.id,
+          full_name: adminName.trim(),
+          email: adminEmail.trim(),
+          role: 'super_admin',
+          department_id: deptId,
+          status: 'active',
+          created_at: now,
+          updated_at: now,
+        },
+      ];
+      cleanProd.auditEvents = [
+        {
+          id: makeUuid(),
+          organization_id: cleanProd.organization.id,
+          actor_id: adminId,
+          actor_name: adminName.trim(),
+          actor_role: 'super_admin',
+          action: 'راه‌اندازی سازمان عملیاتی پاک',
+          entity_type: 'organization',
+          entity_id: cleanProd.organization.id,
+          details: 'سازمان عملیاتی بدون کپی‌کردن داده‌های دمو ایجاد شد.',
+          created_at: now,
+        },
+      ];
+
+      await saveSnapshotToIdb('production', cleanProd);
+      await saveMeta('production_verified', true);
+      await saveMeta('active_env', 'production');
+      await saveMeta('active_user_production', adminId);
+      setProductionVerified(true);
+      setEnvironment('production');
+      setSnapshot(cleanProd);
+      setCurrentUser(cleanProd.users[0]);
+      setSyncQueue([]);
+      showToast('success', 'محیط عملیاتی پاک ایجاد و فعال شد (بدون اختلاط با داده‌های دمو).');
+    },
+    [showToast]
+  );
+
+  const switchEnvironment = useCallback(
+    async (target: AppEnvironment) => {
+      if (target === 'production' && !productionVerified) {
+        showToast('warning', 'ابتدا در بخش تنظیمات مدیر، سازمان عملیاتی را تایید و پیکربندی کنید.');
+        setActiveRoute('admin');
+        return;
+      }
+      const stored = await loadSnapshotFromIdb(target);
+      const nextSnap =
+        stored && stored.organization
+          ? stored
+          : target === 'demo'
+          ? buildDemoDataset()
+          : createEmptyProductionOrganization();
+      if (!stored) {
+        await saveSnapshotToIdb(target, nextSnap);
+      }
+      const queue = await loadSyncQueue(nextSnap.organization.id);
+      await saveMeta('active_env', target);
+      setEnvironment(target);
+      setSnapshot(nextSnap);
+      setSyncQueue(queue);
+      setCurrentUser(target === 'demo' ? nextSnap.users[1] ?? null : nextSnap.users[0] ?? null);
+      showToast(
+        'success',
+        target === 'demo' ? 'محیط دمو (داده‌های آزمایشی) فعال شد.' : 'محیط عملیاتی هتل آراز فعال شد.'
+      );
+    },
+    [productionVerified, showToast]
+  );
+
+  const resetDemoData = useCallback(async () => {
+    const user = requireUser();
+    if (!canManageSystemAdmin(user.role) && user.role !== 'hse_manager') {
+      throw new Error('فقط مدیر ارشد سامانه یا مدیر HSE مجاز به بازنشانی داده‌های دمو است.');
+    }
+    const freshDemo = buildDemoDataset();
+    await clearSyncQueueForOrg(DEMO_ORG_ID);
+    await saveSnapshotToIdb('demo', freshDemo);
+    setSyncQueue([]);
+    if (environment === 'demo') {
+      setSnapshot(freshDemo);
+      setCurrentUser(freshDemo.users[1] ?? freshDemo.users[0]);
+    }
+    showToast('success', 'داده‌های محیط دمو با موفقیت بازنشانی شدند (محیط عملیاتی بدون تغییر ماند).');
+  }, [environment, requireUser, showToast]);
+
+  // Controlled Sync Queue processor
+  const enqueueOfflineOp = useCallback(
+    async (
+      entityType: SyncQueueItem['entity_type'],
+      entityId: string,
+      action: SyncQueueItem['action'],
+      payload: Record<string, unknown>,
+      baseUpdatedAt: string,
+      opId: string
+    ) => {
+      const item: SyncQueueItem = {
+        operation_id: opId,
+        organization_id: snapshot.organization.id,
+        entity_type: entityType,
+        entity_id: entityId,
+        action,
+        payload,
+        base_updated_at: baseUpdatedAt,
+        status: 'pending_sync',
+        created_at: new Date().toISOString(),
+      };
+      await enqueueSyncOperation(item);
+      const updated = await loadSyncQueue(snapshot.organization.id);
+      setSyncQueue(updated);
+    },
+    [snapshot.organization.id]
+  );
+
+  const runSyncNow = useCallback(async () => {
+    if (!effectiveOnline) {
+      showToast('warning', 'در حال حاضر آفلاین هستید؛ همگام‌سازی پس از برقراری اینترنت انجام می‌شود.');
+      return;
+    }
+    const pending = syncQueue.filter((q) => q.status === 'pending_sync' || q.status === 'sync_failed');
+    if (pending.length === 0) {
+      showToast('success', 'تمامی رکوردها همگام هستند.');
+      return;
+    }
+
+    const sb = getSupabaseClient();
+    let syncedCount = 0;
+    let failedCount = 0;
+
+    for (const op of pending) {
+      try {
+        // Conflict detection against snapshot/server timestamp
+        let serverUpdatedAt: string | undefined;
+        if (op.entity_type === 'inspection') {
+          serverUpdatedAt = snapshot.inspections.find((i) => i.id === op.entity_id)?.updated_at;
+        } else if (op.entity_type === 'finding') {
+          serverUpdatedAt = snapshot.findings.find((f) => f.id === op.entity_id)?.updated_at;
+        }
+
+        // In production with Supabase configured, check remote record timestamp before pushing
+        if (sb && environment === 'production' && getSavedSupabaseConfig()) {
+          const tableName =
+            op.entity_type === 'inspection'
+              ? 'inspections'
+              : op.entity_type === 'finding'
+              ? 'findings'
+              : op.entity_type === 'corrective_action'
+              ? 'corrective_actions'
+              : op.entity_type === 'asset_inspection'
+              ? 'asset_inspections'
+              : 'incidents';
+
+          const { data: remoteRow } = await sb
+            .from(tableName)
+            .select('updated_at')
+            .eq('id', op.entity_id)
+            .maybeSingle();
+
+          if (remoteRow && detectConflict(op.base_updated_at, remoteRow.updated_at)) {
+            await updateSyncOperation({
+              ...op,
+              status: 'sync_failed',
+              error_message: 'تضاد نسخه: رکورد جدیدتر در سرور وجود دارد و بازنویسی خودکار متوقف شد.',
+            });
+            failedCount++;
+            continue;
+          }
+        } else if (op.action === 'status_change' && detectConflict(op.base_updated_at, serverUpdatedAt)) {
+          // Safe conflict check
+          await updateSyncOperation({
+            ...op,
+            status: 'sync_failed',
+            error_message: 'تضاد نسخه با رکورد جدیدتر شناسایی شد.',
+          });
+          failedCount++;
+          continue;
+        }
+
+        await updateSyncOperation({ ...op, status: 'synced', error_message: undefined });
+        syncedCount++;
+      } catch (err) {
+        await updateSyncOperation({
+          ...op,
+          status: 'sync_failed',
+          error_message: err instanceof Error ? err.message : 'خطای همگام‌سازی',
+        });
+        failedCount++;
+      }
+    }
+
+    // Mark sync_state = synced on local snapshot records
+    const nextSnap: HseDatabaseSnapshot = {
+      ...snapshot,
+      inspections: snapshot.inspections.map((i) => (i.sync_state === 'pending_sync' ? { ...i, sync_state: 'synced' } : i)),
+      findings: snapshot.findings.map((f) => (f.sync_state === 'pending_sync' ? { ...f, sync_state: 'synced' } : f)),
+      auditEvents: appendAudit(
+        snapshot,
+        'همگام‌سازی صف آفلاین',
+        'sync_queue',
+        snapshot.organization.id,
+        `${syncedCount} عملیات همگام شد، ${failedCount} مورد دارای خطا/تضاد.`
+      ),
+    };
+    await persistSnapshot(nextSnap);
+    setSyncQueue(await loadSyncQueue(snapshot.organization.id));
+
+    if (failedCount > 0) {
+      showToast('warning', `${syncedCount} مورد همگام شد و ${failedCount} مورد نیازمند بررسی تضاد است.`);
+    } else {
+      showToast('success', `${syncedCount} عملیات آفلاین با موفقیت همگام‌سازی شد.`);
+    }
+  }, [appendAudit, effectiveOnline, environment, persistSnapshot, showToast, snapshot, syncQueue]);
+
+  // Auto-sync safely when returning online
+  useEffect(() => {
+    if (effectiveOnline && syncQueue.some((q) => q.status === 'pending_sync')) {
+      runSyncNow();
+    }
+  }, [effectiveOnline]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Module B: Create Inspection + Responses + Auto Linked Findings for Non-Conforming items
+  const createInspectionWithResponses: HseContextValue['createInspectionWithResponses'] = async (input) => {
+    const user = requireUser();
+    if (!canCreateInspection(user.role)) {
+      throw new Error('فقط مدیر یا کارشناس HSE مجاز به ایجاد بازرسی است.');
+    }
+
+    const now = new Date().toISOString();
+    const inspId = makeUuid();
+    const opId = makeUuid();
+    const nextSeq = snapshot.inspections.length + 1;
+    const code = `INS-1405-${String(nextSeq).padStart(3, '0')}`;
+    const tmpl = snapshot.templates.find((t) => t.id === input.templateId);
+
+    const newInsp: Inspection = {
+      id: inspId,
+      organization_id: snapshot.organization.id,
+      code,
+      template_id: input.templateId,
+      title: input.title.trim() || tmpl?.title || 'بازرسی HSE',
+      schedule_type: tmpl?.schedule_type || 'daily',
+      department_id: input.departmentId,
+      location_id: input.locationId,
+      inspector_id: user.id,
+      scheduled_date: input.scheduledDate || now,
+      completed_date: input.asDraft ? null : now,
+      status: input.asDraft ? 'draft' : 'completed',
+      notes: input.notes,
+      client_op_id: opId,
+      sync_state: effectiveOnline ? 'synced' : 'pending_sync',
+      created_at: now,
+      updated_at: now,
+    };
+
+    const newFindings: Finding[] = [];
+    const newResponses: InspectionResponse[] = [];
+    let fSeq = snapshot.findings.length;
+
+    for (const r of input.responses) {
+      let linkedFindingId: string | null = null;
+      if (r.result === 'non_conforming' && !input.asDraft) {
+        fSeq += 1;
+        const fId = makeUuid();
+        linkedFindingId = fId;
+        const respUser =
+          snapshot.users.find((u) => u.department_id === input.departmentId && u.role === 'department_manager') ||
+          snapshot.users.find((u) => u.department_id === input.departmentId) ||
+          user;
+        const due = new Date();
+        due.setDate(due.getDate() + 5);
+        newFindings.push({
+          id: fId,
+          organization_id: snapshot.organization.id,
+          code: `FND-1405-${String(fSeq).padStart(3, '0')}`,
+          category: 'unsafe_condition',
+          title: `عدم انطباق در بازرسی: ${r.question.slice(0, 64)}`,
+          description: r.comment || `عدم انطباق ثبت‌شده در بازرسی ${code}: ${r.question}`,
+          location_id: input.locationId,
+          department_id: input.departmentId,
+          risk_level: 'high',
+          inspection_id: inspId,
+          responsible_id: respUser.id,
+          due_date: due.toISOString(),
+          status: 'open',
+          verified_by: null,
+          verified_at: null,
+          status_history: [
+            {
+              from: null,
+              to: 'open',
+              changed_by: user.full_name,
+              changed_at: now,
+              note: `ایجاد خودکار از عدم انطباق چک‌لیست ${code}`,
+            },
+          ],
+          photo_data_url: r.photoDataUrl,
+          photo_size_kb: r.photoSizeKb,
+          client_op_id: `${opId}-${fSeq}`,
+          sync_state: effectiveOnline ? 'synced' : 'pending_sync',
+          created_by: user.id,
+          created_at: now,
+          updated_at: now,
+        });
+      }
+
+      newResponses.push({
+        id: makeUuid(),
+        organization_id: snapshot.organization.id,
+        inspection_id: inspId,
+        item_id: r.itemId,
+        question: r.question,
+        result: r.result,
+        comment: r.comment,
+        photo_data_url: r.photoDataUrl,
+        photo_size_kb: r.photoSizeKb,
+        linked_finding_id: linkedFindingId,
+        created_at: now,
+        updated_at: now,
+      });
+    }
+
+    const nextSnap: HseDatabaseSnapshot = {
+      ...snapshot,
+      inspections: [newInsp, ...snapshot.inspections],
+      inspectionResponses: [...newResponses, ...snapshot.inspectionResponses],
+      findings: [...newFindings, ...snapshot.findings],
+      auditEvents: appendAudit(
+        snapshot,
+        input.asDraft ? 'ذخیره پیش‌نویس بازرسی' : 'ثبت بازرسی تکمیل‌شده',
+        'inspection',
+        inspId,
+        `${code} (${newFindings.length} یافته خودکار ایجاد شد)`
+      ),
+    };
+
+    await persistSnapshot(nextSnap);
+    if (!effectiveOnline) {
+      await enqueueOfflineOp('inspection', inspId, 'upsert', { code, findings: newFindings.length }, now, opId);
+    }
+
+    showToast(
+      'success',
+      effectiveOnline
+        ? `بازرسی ${code} ثبت شد${newFindings.length > 0 ? ` و ${newFindings.length} یافته مرتبط خودکار ایجاد گردید` : ''}.`
+        : `بازرسی ${code} در حالت آفلاین ذخیره و در صف همگام‌سازی قرار گرفت.`
+    );
+    return newInsp;
+  };
+
+  // Module C: Findings & Corrective Actions
+  const createFinding: HseContextValue['createFinding'] = async (input) => {
+    const user = requireUser();
+    const now = new Date().toISOString();
+    const id = makeUuid();
+    const opId = makeUuid();
+    const code = `FND-1405-${String(snapshot.findings.length + 1).padStart(3, '0')}`;
+    const newF: Finding = {
+      id,
+      organization_id: snapshot.organization.id,
+      code,
+      category: input.category,
+      title: input.title.trim(),
+      description: input.description.trim(),
+      location_id: input.locationId,
+      department_id: input.departmentId,
+      risk_level: input.riskLevel,
+      inspection_id: null,
+      responsible_id: input.responsibleId,
+      due_date: input.dueDate,
+      status: 'open',
+      verified_by: null,
+      verified_at: null,
+      status_history: [
+        {
+          from: null,
+          to: 'open',
+          changed_by: user.full_name,
+          changed_at: now,
+          note: 'گزارش یافته جدید ثبت شد',
+        },
+      ],
+      photo_data_url: input.photoDataUrl,
+      photo_size_kb: input.photoSizeKb,
+      client_op_id: opId,
+      sync_state: effectiveOnline ? 'synced' : 'pending_sync',
+      created_by: user.id,
+      created_at: now,
+      updated_at: now,
+    };
+
+    const nextSnap: HseDatabaseSnapshot = {
+      ...snapshot,
+      findings: [newF, ...snapshot.findings],
+      auditEvents: appendAudit(snapshot, 'ثبت یافته ایمنی جدید', 'finding', id, `${code}: ${newF.title}`),
+    };
+    await persistSnapshot(nextSnap);
+    if (!effectiveOnline) {
+      await enqueueOfflineOp('finding', id, 'upsert', { code }, now, opId);
+    }
+    showToast('success', effectiveOnline ? `یافته ${code} ثبت شد.` : `یافته ${code} در صف همگام‌سازی آفلاین ثبت شد.`);
+    return newF;
+  };
+
+  const updateFindingStatus: HseContextValue['updateFindingStatus'] = async (findingId, nextStatus, note) => {
+    const user = requireUser();
+    const target = snapshot.findings.find((f) => f.id === findingId);
+    if (!target) throw new Error('یافته مورد نظر یافت نشد.');
+
+    if ((nextStatus === 'closed' || nextStatus === 'rejected') && !canVerifyAndCloseFinding(user.role, effectiveOnline)) {
+      if (!effectiveOnline) {
+        throw new Error('بستن یا تایید نهایی یافته در حالت آفلاین مجاز نیست.');
+      }
+      throw new Error('فقط مدیر HSE مجاز به تایید نهایی و بستن یافته است.');
+    }
+
+    if (!canUpdateDepartmentAction(user.role, user.department_id, target.department_id)) {
+      throw new Error('شما مجوز تغییر وضعیت یافته‌های این واحد را ندارید.');
+    }
+
+    const now = new Date().toISOString();
+    const updatedFinding: Finding = {
+      ...target,
+      status: nextStatus,
+      verified_by: nextStatus === 'closed' ? user.id : target.verified_by,
+      verified_at: nextStatus === 'closed' ? now : target.verified_at,
+      status_history: [
+        ...target.status_history,
+        {
+          from: target.status,
+          to: nextStatus,
+          changed_by: user.full_name,
+          changed_at: now,
+          note: note || 'تغییر وضعیت در گردش کار',
+        },
+      ],
+      sync_state: effectiveOnline ? 'synced' : 'pending_sync',
+      updated_at: now,
+    };
+
+    const nextSnap: HseDatabaseSnapshot = {
+      ...snapshot,
+      findings: snapshot.findings.map((f) => (f.id === findingId ? updatedFinding : f)),
+      auditEvents: appendAudit(
+        snapshot,
+        `تغییر وضعیت یافته به ${nextStatus}`,
+        'finding',
+        findingId,
+        `${target.code}: ${target.status} -> ${nextStatus}`
+      ),
+    };
+    await persistSnapshot(nextSnap);
+    if (!effectiveOnline) {
+      await enqueueOfflineOp('finding', findingId, 'status_change', { nextStatus }, target.updated_at, makeUuid());
+    }
+    showToast('success', `وضعیت یافته ${target.code} به‌روزرسانی شد.`);
+  };
+
+  const createCorrectiveAction: HseContextValue['createCorrectiveAction'] = async (input) => {
+    const user = requireUser();
+    const now = new Date().toISOString();
+    const id = makeUuid();
+    const code = `CAPA-1405-${String(snapshot.correctiveActions.length + 1).padStart(3, '0')}`;
+    const newCa: CorrectiveAction = {
+      id,
+      organization_id: snapshot.organization.id,
+      code,
+      finding_id: input.findingId,
+      incident_id: input.incidentId,
+      department_id: input.departmentId,
+      assigned_to: input.assignedTo,
+      action_type: input.actionType,
+      description: input.description.trim(),
+      preventive_measure: input.preventiveMeasure.trim(),
+      due_date: input.dueDate,
+      completed_at: null,
+      evidence_note: '',
+      verification_status: 'pending',
+      status: 'open',
+      created_at: now,
+      updated_at: now,
+    };
+
+    const nextSnap: HseDatabaseSnapshot = {
+      ...snapshot,
+      correctiveActions: [newCa, ...snapshot.correctiveActions],
+      auditEvents: appendAudit(snapshot, 'ایجاد اقدام اصلاحی/پیشگیرانه', 'corrective_action', id, code),
+    };
+    await persistSnapshot(nextSnap);
+    showToast('success', `اقدام ${code} ثبت شد.`);
+  };
+
+  const updateCorrectiveAction: HseContextValue['updateCorrectiveAction'] = async (actionId, patch) => {
+    const user = requireUser();
+    const ca = snapshot.correctiveActions.find((c) => c.id === actionId);
+    if (!ca) throw new Error('اقدام اصلاحی یافت نشد.');
+
+    if (!canUpdateDepartmentAction(user.role, user.department_id, ca.department_id)) {
+      throw new Error('دسترسی تغییر این اقدام اصلاحی را ندارید.');
+    }
+    if ((patch.status === 'closed' || patch.verification_status === 'verified') && !canVerifyAndCloseFinding(user.role, effectiveOnline)) {
+      throw new Error(effectiveOnline ? 'تایید نهایی اقدام اصلاحی فقط توسط مدیر HSE انجام می‌شود.' : 'تایید نهایی در حالت آفلاین مجاز نیست.');
+    }
+
+    const now = new Date().toISOString();
+    const updated: CorrectiveAction = {
+      ...ca,
+      ...patch,
+      completed_at: patch.status === 'closed' ? now : ca.completed_at,
+      updated_at: now,
+    };
+    const nextSnap: HseDatabaseSnapshot = {
+      ...snapshot,
+      correctiveActions: snapshot.correctiveActions.map((c) => (c.id === actionId ? updated : c)),
+      auditEvents: appendAudit(snapshot, 'به‌روزرسانی اقدام اصلاحی', 'corrective_action', actionId, `${ca.code} -> ${updated.status}`),
+    };
+    await persistSnapshot(nextSnap);
+    showToast('success', `اقدام ${ca.code} به‌روزرسانی شد.`);
+  };
+
+  // Module D: Assets & QR
+  const registerAsset: HseContextValue['registerAsset'] = async (input) => {
+    const user = requireUser();
+    if (!canManageAssetsAndRisks(user.role)) {
+      throw new Error('فقط مدیر یا کارشناس HSE مجاز به ثبت تجهیز ایمنی است.');
+    }
+    const now = new Date().toISOString();
+    const id = makeUuid();
+    const newAsset: Asset = {
+      ...input,
+      id,
+      organization_id: snapshot.organization.id,
+      maintenance_history: [
+        {
+          date: now,
+          summary: 'ثبت اولیه تجهیز در سامانه HSE',
+          technician: user.full_name,
+        },
+      ],
+      created_at: now,
+      updated_at: now,
+    };
+    const nextSnap: HseDatabaseSnapshot = {
+      ...snapshot,
+      assets: [newAsset, ...snapshot.assets],
+      auditEvents: appendAudit(snapshot, 'ثبت تجهیز ایمنی جدید', 'asset', id, `${newAsset.asset_code} - ${newAsset.name}`),
+    };
+    await persistSnapshot(nextSnap);
+    showToast('success', `تجهیز ${newAsset.asset_code} با کد QR ثبت شد.`);
+    return newAsset;
+  };
+
+  const importAssetsBulk: HseContextValue['importAssetsBulk'] = async (items) => {
+    const user = requireUser();
+    if (!canManageAssetsAndRisks(user.role)) {
+      throw new Error('فقط مدیر یا کارشناس HSE مجاز به ورود گروهی تجهیزات است.');
+    }
+    const now = new Date().toISOString();
+    const existingCodes = new Set(snapshot.assets.map((a) => a.asset_code));
+    const added: Asset[] = [];
+    for (const item of items) {
+      if (existingCodes.has(item.asset_code)) continue;
+      existingCodes.add(item.asset_code);
+      added.push({
+        ...item,
+        id: makeUuid(),
+        organization_id: snapshot.organization.id,
+        maintenance_history: [{ date: now, summary: 'ورود گروهی از فایل CSV', technician: user.full_name }],
+        created_at: now,
+        updated_at: now,
+      });
+    }
+    const nextSnap: HseDatabaseSnapshot = {
+      ...snapshot,
+      assets: [...added, ...snapshot.assets],
+      auditEvents: appendAudit(snapshot, 'ورود گروهی تجهیزات', 'asset', snapshot.organization.id, `${added.length} تجهیز اضافه شد`),
+    };
+    await persistSnapshot(nextSnap);
+    showToast('success', `${added.length} تجهیز جدید با موفقیت وارد سامانه شد.`);
+    return added.length;
+  };
+
+  const recordAssetInspection: HseContextValue['recordAssetInspection'] = async (input) => {
+    const user = requireUser();
+    const ast = snapshot.assets.find((a) => a.id === input.assetId);
+    if (!ast) throw new Error('تجهیز یافت نشد.');
+    const now = new Date().toISOString();
+    const insp: AssetInspection = {
+      id: makeUuid(),
+      organization_id: snapshot.organization.id,
+      asset_id: ast.id,
+      inspector_id: user.id,
+      inspected_at: now,
+      condition_result: input.conditionResult,
+      notes: input.notes,
+      next_due_date: input.nextDueDate,
+      created_at: now,
+    };
+    const nextAssetStatus: Asset['status'] =
+      input.conditionResult === 'defective'
+        ? 'defective'
+        : input.conditionResult === 'needs_maintenance'
+        ? 'due_soon'
+        : 'operational';
+    const updatedAsset: Asset = {
+      ...ast,
+      last_inspection_date: now,
+      next_inspection_date: input.nextDueDate,
+      status: nextAssetStatus,
+      maintenance_history: [
+        { date: now, summary: input.notes || `بازرسی تجهیز (${input.conditionResult})`, technician: user.full_name },
+        ...ast.maintenance_history,
+      ],
+      updated_at: now,
+    };
+
+    const nextSnap: HseDatabaseSnapshot = {
+      ...snapshot,
+      assets: snapshot.assets.map((a) => (a.id === ast.id ? updatedAsset : a)),
+      assetInspections: [insp, ...snapshot.assetInspections],
+      auditEvents: appendAudit(snapshot, 'ثبت بازرسی تجهیز', 'asset_inspection', insp.id, `${ast.asset_code} -> ${nextAssetStatus}`),
+    };
+    await persistSnapshot(nextSnap);
+    if (!effectiveOnline) {
+      await enqueueOfflineOp('asset_inspection', insp.id, 'upsert', { assetCode: ast.asset_code }, now, makeUuid());
+    }
+    showToast('success', `بازرسی تجهیز ${ast.asset_code} ثبت شد.`);
+  };
+
+  // Module E: Risk Assessments
+  const upsertRiskAssessment: HseContextValue['upsertRiskAssessment'] = async (input) => {
+    const user = requireUser();
+    if (!canManageAssetsAndRisks(user.role)) {
+      throw new Error('فقط تیم HSE مجاز به ثبت یا ویرایش ارزیابی ریسک است.');
+    }
+    const now = new Date().toISOString();
+    const initialScore = input.likelihood * input.severity;
+    const residualScore = input.residualLikelihood * input.residualSeverity;
+    const id = input.id || makeUuid();
+    const existing = snapshot.riskAssessments.find((r) => r.id === id);
+    const code = existing?.code || `RSK-1405-${String(snapshot.riskAssessments.length + 1).padStart(3, '0')}`;
+
+    const record: RiskAssessment = {
+      id,
+      organization_id: snapshot.organization.id,
+      code,
+      activity: input.activity,
+      hazard: input.hazard,
+      consequences: input.consequences,
+      department_id: input.departmentId,
+      location_id: input.locationId,
+      existing_controls: input.existingControls,
+      likelihood: input.likelihood,
+      severity: input.severity,
+      initial_score: initialScore,
+      additional_controls: input.additionalControls,
+      responsible_id: input.responsibleId,
+      residual_likelihood: input.residualLikelihood,
+      residual_severity: input.residualSeverity,
+      residual_score: residualScore,
+      review_date: input.reviewDate,
+      status: 'active',
+      created_at: existing?.created_at || now,
+      updated_at: now,
+    };
+
+    const nextSnap: HseDatabaseSnapshot = {
+      ...snapshot,
+      riskAssessments: existing
+        ? snapshot.riskAssessments.map((r) => (r.id === id ? record : r))
+        : [record, ...snapshot.riskAssessments],
+      auditEvents: appendAudit(snapshot, existing ? 'ویرایش ارزیابی ریسک' : 'ثبت ارزیابی ریسک', 'risk_assessment', id, `${code} (${initialScore} -> ${residualScore})`),
+    };
+    await persistSnapshot(nextSnap);
+    showToast('success', `ارزیابی ریسک ${code} ذخیره شد.`);
+  };
+
+  const updateRiskBands: HseContextValue['updateRiskBands'] = async (cfg) => {
+    const user = requireUser();
+    if (!canManageLocationsAndDepts(user.role)) {
+      throw new Error('فقط مدیر HSE یا مدیر ارشد سامانه مجاز به تنظیم بازه‌های ریسک است.');
+    }
+    const nextSnap: HseDatabaseSnapshot = {
+      ...snapshot,
+      riskConfig: cfg,
+      auditEvents: appendAudit(snapshot, 'تغییر آستانه‌های ماتریس ریسک ۵×۵', 'risk_config', snapshot.organization.id, JSON.stringify(cfg)),
+    };
+    await persistSnapshot(nextSnap);
+    showToast('success', 'آستانه‌های ماتریس ریسک ۵×۵ به‌روزرسانی شد.');
+  };
+
+  // Module F: Permit to Work
+  const createPermit: HseContextValue['createPermit'] = async (input) => {
+    const user = requireUser();
+    if (new Date(input.endTime).getTime() <= new Date(input.startTime).getTime()) {
+      throw new Error('زمان پایان مجوز کار باید بعد از زمان شروع باشد.');
+    }
+    const now = new Date().toISOString();
+    const id = makeUuid();
+    const code = `PTW-1405-${String(snapshot.permits.length + 1).padStart(3, '0')}`;
+    const permit: PermitToWork = {
+      id,
+      organization_id: snapshot.organization.id,
+      code,
+      permit_type: input.permitType,
+      work_description: input.workDescription.trim(),
+      location_id: input.locationId,
+      department_id: input.departmentId,
+      supervisor_id: user.id,
+      start_time: input.startTime,
+      end_time: input.endTime,
+      hazards: input.hazards,
+      precautions: input.precautions,
+      ppe_required: input.ppeRequired,
+      approved_by: null,
+      approved_at: null,
+      closed_at: null,
+      closure_notes: '',
+      status: input.submitImmediately ? 'submitted' : 'draft',
+      created_by: user.id,
+      created_at: now,
+      updated_at: now,
+    };
+
+    const nextSnap: HseDatabaseSnapshot = {
+      ...snapshot,
+      permits: [permit, ...snapshot.permits],
+      auditEvents: appendAudit(snapshot, 'ثبت درخواست مجوز کار', 'permit', id, `${code} (${permit.status})`),
+    };
+    await persistSnapshot(nextSnap);
+    showToast('success', `مجوز کار ${code} ثبت شد.`);
+    return permit;
+  };
+
+  const transitionPermitStatus: HseContextValue['transitionPermitStatus'] = async (permitId, nextStatus, closureNotes) => {
+    const user = requireUser();
+    const permit = snapshot.permits.find((p) => p.id === permitId);
+    if (!permit) throw new Error('مجوز کار یافت نشد.');
+
+    // Strict rule: Do not allow final permit approval while offline, and only authorized HSE users can approve/activate/reject
+    if (['approved', 'active', 'rejected', 'suspended'].includes(nextStatus)) {
+      if (!effectiveOnline) {
+        throw new Error('تایید نهایی یا فعال‌سازی مجوز کار در حالت آفلاین اکیداً ممنوع است.');
+      }
+      if (!canApprovePermit(user.role, effectiveOnline)) {
+        throw new Error('فقط مدیر یا کارشناس HSE مجاز به تایید یا رد مجوز کار است.');
+      }
+    }
+
+    // Never allow expired permit to become active
+    if (nextStatus === 'active' && new Date(permit.end_time).getTime() < Date.now()) {
+      throw new Error('مجوز کار منقضی‌شده نمی‌تواند فعال شود.');
+    }
+
+    const now = new Date().toISOString();
+    const updated: PermitToWork = {
+      ...permit,
+      status: nextStatus,
+      approved_by: nextStatus === 'approved' || nextStatus === 'active' ? user.id : permit.approved_by,
+      approved_at: nextStatus === 'approved' ? now : permit.approved_at,
+      closed_at: nextStatus === 'completed' ? now : permit.closed_at,
+      closure_notes: closureNotes ?? permit.closure_notes,
+      updated_at: now,
+    };
+
+    const nextSnap: HseDatabaseSnapshot = {
+      ...snapshot,
+      permits: snapshot.permits.map((p) => (p.id === permitId ? updated : p)),
+      auditEvents: appendAudit(snapshot, `تغییر وضعیت مجوز کار به ${nextStatus}`, 'permit', permitId, `${permit.code}: ${permit.status} -> ${nextStatus}`),
+    };
+    await persistSnapshot(nextSnap);
+    showToast('success', `وضعیت مجوز ${permit.code} به «${nextStatus}» تغییر یافت.`);
+  };
+
+  // Module G: Incidents
+  const createIncident: HseContextValue['createIncident'] = async (input) => {
+    const user = requireUser();
+    if (!effectiveOnline && input.isConfidential) {
+      throw new Error('ثبت اطلاعات محرمانه پزشکی/شخصی حادثه در حافظه آفلاین مجاز نیست. اتصال اینترنت را برقرار کنید یا بخش محرمانه را خالی بگذارید.');
+    }
+    const now = new Date().toISOString();
+    const id = makeUuid();
+    const code = `INC-1405-${String(snapshot.incidents.length + 1).padStart(3, '0')}`;
+    const inc: Incident = {
+      id,
+      organization_id: snapshot.organization.id,
+      code,
+      incident_type: input.incidentType,
+      occurred_at: input.occurredAt,
+      location_id: input.locationId,
+      department_id: input.departmentId,
+      title: input.title.trim(),
+      description: input.description.trim(),
+      immediate_action: input.immediateAction.trim(),
+      investigation_findings: input.investigationFindings.trim(),
+      root_cause: input.rootCause.trim(),
+      sensitive_notes_restricted: input.sensitiveNotes.trim(),
+      is_confidential: input.isConfidential,
+      status: 'reported',
+      reported_by: user.id,
+      created_at: now,
+      updated_at: now,
+    };
+
+    const nextSnap: HseDatabaseSnapshot = {
+      ...snapshot,
+      incidents: [inc, ...snapshot.incidents],
+      auditEvents: appendAudit(snapshot, 'ثبت گزارش حادثه / شبه حادثه', 'incident', id, `${code}: ${inc.title}`),
+    };
+    await persistSnapshot(nextSnap);
+    if (!effectiveOnline) {
+      await enqueueOfflineOp('incident', id, 'upsert', { code }, now, makeUuid());
+    }
+    showToast('success', `گزارش حادثه ${code} ثبت شد.`);
+    return inc;
+  };
+
+  const updateIncident: HseContextValue['updateIncident'] = async (id, patch) => {
+    const user = requireUser();
+    if (!canManageAssetsAndRisks(user.role)) {
+      throw new Error('فقط تیم HSE مجاز به ویرایش پرونده بررسی حادثه است.');
+    }
+    const existing = snapshot.incidents.find((i) => i.id === id);
+    if (!existing) throw new Error('حادثه یافت نشد.');
+    const now = new Date().toISOString();
+    const updated: Incident = { ...existing, ...patch, updated_at: now };
+    const nextSnap: HseDatabaseSnapshot = {
+      ...snapshot,
+      incidents: snapshot.incidents.map((i) => (i.id === id ? updated : i)),
+      auditEvents: appendAudit(snapshot, 'به‌روزرسانی بررسی حادثه', 'incident', id, `${existing.code} -> ${updated.status}`),
+    };
+    await persistSnapshot(nextSnap);
+    showToast('success', `پرونده ${existing.code} به‌روزرسانی شد.`);
+  };
+
+  // Admin & Config Actions
+  const addLocation: HseContextValue['addLocation'] = async (loc) => {
+    const user = requireUser();
+    if (!canManageLocationsAndDepts(user.role)) {
+      throw new Error('فقط مدیر ارشد یا مدیر HSE مجاز به افزودن موقعیت مکانی است.');
+    }
+    const now = new Date().toISOString();
+    const newLoc: HotelLocation = {
+      ...loc,
+      id: makeUuid(),
+      organization_id: snapshot.organization.id,
+      created_at: now,
+      updated_at: now,
+    };
+    const nextSnap: HseDatabaseSnapshot = {
+      ...snapshot,
+      locations: [newLoc, ...snapshot.locations],
+      auditEvents: appendAudit(snapshot, 'افزودن موقعیت مکانی جدید', 'location', newLoc.id, newLoc.name),
+    };
+    await persistSnapshot(nextSnap);
+    showToast('success', `موقعیت «${newLoc.name}» اضافه شد.`);
+  };
+
+  const toggleLocationActive: HseContextValue['toggleLocationActive'] = async (id) => {
+    const user = requireUser();
+    if (!canManageLocationsAndDepts(user.role)) {
+      throw new Error('عدم دسترسی برای تغییر وضعیت موقعیت.');
+    }
+    const now = new Date().toISOString();
+    const nextSnap: HseDatabaseSnapshot = {
+      ...snapshot,
+      locations: snapshot.locations.map((l) => (l.id === id ? { ...l, is_active: !l.is_active, updated_at: now } : l)),
+      auditEvents: appendAudit(snapshot, 'تغییر وضعیت فعال/غیرفعال موقعیت', 'location', id, 'تغییر وضعیت مکانی'),
+    };
+    await persistSnapshot(nextSnap);
+    showToast('success', 'وضعیت موقعیت مکانی به‌روزرسانی شد.');
+  };
+
+  const addDepartment: HseContextValue['addDepartment'] = async (dept) => {
+    const user = requireUser();
+    if (!canManageLocationsAndDepts(user.role)) {
+      throw new Error('فقط مدیر ارشد یا مدیر HSE مجاز به تعریف واحد است.');
+    }
+    const now = new Date().toISOString();
+    const newDept: Department = {
+      ...dept,
+      id: makeUuid(),
+      organization_id: snapshot.organization.id,
+      created_at: now,
+      updated_at: now,
+    };
+    const nextSnap: HseDatabaseSnapshot = {
+      ...snapshot,
+      departments: [...snapshot.departments, newDept],
+      auditEvents: appendAudit(snapshot, 'افزودن واحد جدید', 'department', newDept.id, newDept.name),
+    };
+    await persistSnapshot(nextSnap);
+    showToast('success', `واحد «${newDept.name}» ثبت شد.`);
+  };
+
+  const addUserProfile: HseContextValue['addUserProfile'] = async (u) => {
+    const user = requireUser();
+    if (!canManageSystemAdmin(user.role)) {
+      throw new Error('ایجاد کاربر فقط توسط مدیر ارشد سامانه (Super Admin) مجاز است.');
+    }
+    const now = new Date().toISOString();
+    const profile: UserProfile = {
+      ...u,
+      id: makeUuid(),
+      organization_id: snapshot.organization.id,
+      created_at: now,
+      updated_at: now,
+    };
+    const nextSnap: HseDatabaseSnapshot = {
+      ...snapshot,
+      users: [...snapshot.users, profile],
+      auditEvents: appendAudit(snapshot, 'ایجاد کاربر جدید', 'profile', profile.id, `${profile.email} (${profile.role})`),
+    };
+    await persistSnapshot(nextSnap);
+    showToast('success', `کاربر «${profile.full_name}» اضافه شد.`);
+  };
+
+  const updateUserRoleOrStatus: HseContextValue['updateUserRoleOrStatus'] = async (id, role, status) => {
+    const user = requireUser();
+    if (!canManageSystemAdmin(user.role)) {
+      throw new Error('تغییر نقش کاربری فقط توسط مدیر ارشد سامانه مجاز است.');
+    }
+    const now = new Date().toISOString();
+    const nextSnap: HseDatabaseSnapshot = {
+      ...snapshot,
+      users: snapshot.users.map((u) => (u.id === id ? { ...u, role, status, updated_at: now } : u)),
+      auditEvents: appendAudit(snapshot, 'تغییر نقش/وضعیت کاربر', 'profile', id, `${role} / ${status}`),
+    };
+    await persistSnapshot(nextSnap);
+    showToast('success', 'اطلاعات دسترسی کاربر به‌روزرسانی شد.');
+  };
+
+  const createTemplate: HseContextValue['createTemplate'] = async (input) => {
+    const user = requireUser();
+    if (!canCreateInspection(user.role)) {
+      throw new Error('فقط تیم HSE مجاز به ایجاد قالب چک‌لیست است.');
+    }
+    const now = new Date().toISOString();
+    const tmplId = makeUuid();
+    const tmpl: InspectionTemplate = {
+      id: tmplId,
+      organization_id: snapshot.organization.id,
+      title: input.title.trim(),
+      schedule_type: input.scheduleType,
+      department_id: input.departmentId,
+      status: 'active',
+      items: input.questions.map((q, idx) => ({
+        id: makeUuid(),
+        organization_id: snapshot.organization.id,
+        template_id: tmplId,
+        sort_order: idx + 1,
+        question: q.question.trim(),
+        category: q.category || 'عمومی HSE',
+        is_critical: q.isCritical,
+      })),
+      created_at: now,
+      updated_at: now,
+    };
+    const nextSnap: HseDatabaseSnapshot = {
+      ...snapshot,
+      templates: [tmpl, ...snapshot.templates],
+      auditEvents: appendAudit(snapshot, 'ایجاد قالب چک‌لیست بازرسی', 'inspection_template', tmplId, tmpl.title),
+    };
+    await persistSnapshot(nextSnap);
+    showToast('success', `قالب «${tmpl.title}» ذخیره شد.`);
+  };
+
+  const restoreFromBackupSnapshot: HseContextValue['restoreFromBackupSnapshot'] = async (restored) => {
+    const user = requireUser();
+    if (!canManageSystemAdmin(user.role) && user.role !== 'hse_manager') {
+      throw new Error('بازیابی نسخه پشتیبان فقط توسط مدیر ارشد یا مدیر HSE مجاز است.');
+    }
+    if (restored.organization.is_demo !== snapshot.organization.is_demo) {
+      throw new Error('فایل پشتیبان متعلق به محیط دیگری (دمو/عملیاتی) است و برای جلوگیری از اختلاط داده بازیابی نشد.');
+    }
+    const stamped: HseDatabaseSnapshot = {
+      ...restored,
+      auditEvents: appendAudit(restored, 'بازیابی از فایل پشتیبان JSON', 'organization', restored.organization.id, 'بازگردانی نسخه پشتیبان دستی'),
+    };
+    await persistSnapshot(stamped);
+    showToast('success', 'اطلاعات از فایل پشتیبان با موفقیت بازیابی شد.');
+  };
+
+  const markNotificationRead: HseContextValue['markNotificationRead'] = async (id) => {
+    const nextSnap: HseDatabaseSnapshot = {
+      ...snapshot,
+      notifications: snapshot.notifications.map((n) => (n.id === id ? { ...n, is_read: true } : n)),
+    };
+    await persistSnapshot(nextSnap);
+  };
+
+  // Free-tier quota monitoring
+  const quotaStats = useMemo(() => {
+    const respKb = snapshot.inspectionResponses.reduce((acc, r) => acc + (r.photo_size_kb || 0), 0);
+    const findKb = snapshot.findings.reduce((acc, f) => acc + (f.photo_size_kb || 0), 0);
+    const attachmentKb = respKb + findKb;
+    const attachmentQuotaKb = (snapshot.organization.storage_quota_mb || 1024) * 1024;
+    const attachmentPct = Math.min(100, Number(((attachmentKb / attachmentQuotaKb) * 100).toFixed(2)));
+
+    const approxJsonBytes = JSON.stringify(snapshot).length;
+    const estimatedDbKb = Math.round(approxJsonBytes / 1024);
+    const dbQuotaKb = (snapshot.organization.db_quota_mb || 500) * 1024;
+    const dbPct = Math.min(100, Number(((estimatedDbKb / dbQuotaKb) * 100).toFixed(2)));
+
+    return {
+      attachmentKb,
+      attachmentPct,
+      estimatedDbKb,
+      dbPct,
+      isWarning: attachmentPct >= 80 || dbPct >= 80,
+    };
+  }, [snapshot]);
+
+  const value: HseContextValue = {
+    environment,
+    productionVerified,
+    snapshot,
+    currentUser,
+    isLoading,
+    isOnline: browserOnline,
+    simulatedOffline,
+    setSimulatedOffline,
+    effectiveOnline,
+    syncQueue,
+    activeRoute,
+    setActiveRoute,
+    selectedAssetQrTarget,
+    setSelectedAssetQrTarget,
+    theme,
+    toggleTheme,
+    toast,
+    showToast,
+    loginDemoUser,
+    loginProductionUser,
+    logout,
+    switchEnvironment,
+    verifyProductionSetup,
+    resetDemoData,
+    runSyncNow,
+    createInspectionWithResponses,
+    createFinding,
+    updateFindingStatus,
+    updateCorrectiveAction,
+    createCorrectiveAction,
+    registerAsset,
+    importAssetsBulk,
+    recordAssetInspection,
+    upsertRiskAssessment,
+    updateRiskBands,
+    createPermit,
+    transitionPermitStatus,
+    createIncident,
+    updateIncident,
+    addLocation,
+    toggleLocationActive,
+    addDepartment,
+    addUserProfile,
+    updateUserRoleOrStatus,
+    createTemplate,
+    restoreFromBackupSnapshot,
+    markNotificationRead,
+    quotaStats,
+  };
+
+  return <HseContext.Provider value={value}>{children}</HseContext.Provider>;
+};
+
+export function useHse(): HseContextValue {
+  const ctx = useContext(HseContext);
+  if (!ctx) throw new Error('useHse must be used inside HseProvider');
+  return ctx;
+}

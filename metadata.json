@@ -1,0 +1,8 @@
+{
+  "name": "Remix Remix Hotel Araz HSE Management System",
+  "description": "سامانه جامع مدیریت ایمنی، بهداشت و محیط زیست (HSE) هتل آراز نوشهر — معماری رایگان با پشتیبانی آفلاین (PWA)",
+  "requestFramePermissions": [
+    "camera"
+  ],
+  "majorCapabilities": []
+}

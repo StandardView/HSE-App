@@ -1,0 +1,238 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: 'Vazirmatn', sans-serif;
+  --font-mono: 'Vazirmatn', sans-serif;
+  --font-serif: 'Vazirmatn', sans-serif;
+}
+
+/* ==========================================================================
+   Hotel Araz HSE — Enterprise Modern Design Tokens
+   ========================================================================== */
+:root {
+  --hse-navy: #14243A;
+  --hse-blue: #2563EB;
+  --hse-blue-hover: #1D4ED8;
+  --hse-bg: #F4F7FB;
+  --hse-surface: #FFFFFF;
+  --hse-surface-secondary: #F8FAFC;
+  --hse-text: #172033;
+  --hse-text-secondary: #64748B;
+  --hse-border: #E2E8F0;
+  --hse-border-subtle: #EDF1F5;
+  --hse-input-border: #CBD5E1;
+
+  --hse-success: #16A34A;
+  --hse-warning: #D97706;
+  --hse-danger: #DC2626;
+  --hse-info: #2563EB;
+  --hse-neutral: #64748B;
+
+  --hse-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --hse-shadow-card: 0 1px 2px rgba(20, 36, 58, 0.04);
+  --hse-shadow-card-hover: 0 4px 12px rgba(20, 36, 58, 0.07);
+  --hse-shadow-dropdown: 0 8px 24px rgba(20, 36, 58, 0.09);
+  --hse-shadow-modal: 0 20px 44px rgba(20, 36, 58, 0.16);
+}
+
+.dark {
+  --hse-bg: #0B1120;
+  --hse-surface: #0F172A;
+  --hse-surface-secondary: #1E293B;
+  --hse-text: #F1F5F9;
+  --hse-text-secondary: #94A3B8;
+  --hse-border: #1E293B;
+  --hse-border-subtle: #1E293B;
+  --hse-input-border: #334155;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: 'Vazirmatn', sans-serif;
+  }
+
+  html {
+    direction: rtl;
+    background-color: var(--hse-bg);
+    color: var(--hse-text);
+  }
+
+  body {
+    background-color: var(--hse-bg);
+    color: var(--hse-text);
+    line-height: 1.65;
+  }
+
+  *,
+  *::before,
+  *::after,
+  button,
+  input,
+  select,
+  textarea,
+  optgroup,
+  code,
+  kbd,
+  samp,
+  pre,
+  table,
+  th,
+  td,
+  svg,
+  svg text {
+    font-family: 'Vazirmatn', sans-serif;
+  }
+
+  .font-mono,
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .font-mono,
+  .font-sans,
+  .font-serif {
+    font-family: 'Vazirmatn', sans-serif;
+  }
+}
+
+/* Smooth focus rings for WCAG 2.2 AA accessibility */
+*:focus-visible {
+  outline: 2px solid #2563EB;
+  outline-offset: 2px;
+}
+
+/* Enterprise Modern Subtle Animations */
+@keyframes hsePageEnter {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes hseModalEnter {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes hseDrawerEnterRtl {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes hseDrawerEnterLtr {
+  from {
+    opacity: 0;
+    transform: translateX(-18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes hseFadeEnter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.hse-page-enter {
+  animation: hsePageEnter 200ms var(--hse-ease) backwards;
+}
+
+.hse-modal-enter {
+  animation: hseModalEnter 200ms var(--hse-ease) both;
+}
+
+.hse-drawer-enter-right {
+  animation: hseDrawerEnterRtl 220ms var(--hse-ease) both;
+}
+
+.hse-drawer-enter-left {
+  animation: hseDrawerEnterLtr 220ms var(--hse-ease) both;
+}
+
+.hse-fade-enter {
+  animation: hseFadeEnter 160ms var(--hse-ease) both;
+}
+
+/* Standardized enterprise control classes */
+.hse-card {
+  background-color: var(--hse-surface);
+  border: 1px solid var(--hse-border);
+  border-radius: 12px;
+  box-shadow: var(--hse-shadow-card);
+}
+
+.hse-card-interactive {
+  background-color: var(--hse-surface);
+  border: 1px solid var(--hse-border);
+  border-radius: 12px;
+  box-shadow: var(--hse-shadow-card);
+  transition: border-color 150ms var(--hse-ease), box-shadow 150ms var(--hse-ease), transform 150ms var(--hse-ease);
+}
+
+.hse-card-interactive:hover {
+  border-color: #CBD5E1;
+  box-shadow: var(--hse-shadow-card-hover);
+  transform: translateY(-1px);
+}
+
+.dark .hse-card-interactive:hover {
+  border-color: #334155;
+}
+
+/* Print / Local PDF Export Styles (Persian RTL A4) */
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+
+  body {
+    font-family: 'Vazirmatn', sans-serif !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    direction: rtl !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-break-inside-avoid {
+    break-inside: avoid;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
