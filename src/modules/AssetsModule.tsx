@@ -21,6 +21,7 @@ import {
 } from '../services/permissions';
 import { formatJalaliDate, toPersianDigits } from '../utils/jalali';
 import { exportToCsv, parseCsvText } from '../utils/exportUtils';
+import { downloadQrSheetPngZip, downloadQrSheetPdf } from '../utils/qrSheetExport';
 import { PageHeader } from '../components/ui/PageHeader';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Modal } from '../components/ui/Modal';
@@ -65,6 +66,9 @@ export const AssetsModule: React.FC = () => {
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [showNewModal, setShowNewModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
+  const [showQrBatchModal, setShowQrBatchModal] = useState(false);
+  const [selectedQrAssetIds, setSelectedQrAssetIds] = useState<string[]>([]);
+  const [qrExportBusy, setQrExportBusy] = useState(false);
   const [eName, setEName] = useState('');
   const [eType, setEType] = useState<AssetType>('fire_extinguisher');
   const [eLoc, setELoc] = useState('');
@@ -328,6 +332,35 @@ export const AssetsModule: React.FC = () => {
   };
 
   const canEdit = currentUser ? canManageAssetsAndRisks(currentUser.role) : false;
+  const selectedQrAssets = useMemo(
+    () => snapshot.assets.filter((asset) => selectedQrAssetIds.includes(asset.id)),
+    [snapshot.assets, selectedQrAssetIds]
+  );
+  const qrPageCount = Math.ceil(selectedQrAssets.length / 12);
+  const handleQrPngExport = async () => {
+    if (!selectedQrAssets.length) return;
+    setQrExportBusy(true);
+    try {
+      await downloadQrSheetPngZip(selectedQrAssets, snapshot.locations);
+      showToast('success', 'فایل ZIP شامل تصاویر PNG برچسب‌ها آماده شد.');
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'ساخت فایل PNG ناموفق بود.');
+    } finally {
+      setQrExportBusy(false);
+    }
+  };
+  const handleQrPdfExport = async () => {
+    if (!selectedQrAssets.length) return;
+    setQrExportBusy(true);
+    try {
+      await downloadQrSheetPdf(selectedQrAssets, snapshot.locations);
+      showToast('success', 'فایل PDF برچسب‌های QR آماده شد.');
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'ساخت فایل PDF ناموفق بود.');
+    } finally {
+      setQrExportBusy(false);
+    }
+  };
 
   return (
     <div className="space-y-5">
@@ -342,6 +375,10 @@ export const AssetsModule: React.FC = () => {
             </button>
             {canEdit && (
               <>
+                <button type="button" onClick={() => { setSelectedQrAssetIds([]); setShowQrBatchModal(true); }} className={UI_BTN_SECONDARY}>
+                  <Printer className="w-4 h-4" />
+                  <span>چاپ گروهی QR</span>
+                </button>
                 <label className={`${UI_BTN_SECONDARY} cursor-pointer`}>
                   <Upload className="w-4 h-4" />
                   <span>ورود گروهی CSV</span>
@@ -715,6 +752,58 @@ export const AssetsModule: React.FC = () => {
             </div>
           </div>
         )}
+      </Modal>
+
+      {/* Bulk QR label export */}
+      <Modal
+        open={showQrBatchModal}
+        onClose={() => setShowQrBatchModal(false)}
+        title="چاپ گروهی برچسب QR"
+        subtitle="A4 · 12 برچسب در هر صفحه · QR با اندازه 30 میلی‌متر"
+        maxWidthClass="max-w-3xl"
+        footer={
+          <>
+            <button type="button" onClick={() => setShowQrBatchModal(false)} className={UI_BTN_SECONDARY}>بستن</button>
+            <button type="button" disabled={!selectedQrAssets.length || qrExportBusy} onClick={handleQrPngExport} className={UI_BTN_SECONDARY}>
+              <Download className="w-4 h-4" /> دریافت PNG (ZIP)
+            </button>
+            <button type="button" disabled={!selectedQrAssets.length || qrExportBusy} onClick={handleQrPdfExport} className={UI_BTN_PRIMARY}>
+              <Download className="w-4 h-4" /> دریافت PDF
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <div className="font-semibold">تعداد انتخاب‌شده: {toPersianDigits(selectedQrAssets.length)} تجهیز · تعداد صفحات: {toPersianDigits(qrPageCount)}</div>
+            <div className="flex gap-2">
+              <button type="button" className={UI_BTN_SECONDARY} onClick={() => setSelectedQrAssetIds(filteredAssets.map((a) => a.id))}>انتخاب همه نتایج فیلترشده</button>
+              <button type="button" className={UI_BTN_SECONDARY} onClick={() => setSelectedQrAssetIds([])}>لغو انتخاب</button>
+            </div>
+          </div>
+          <div className="max-h-[55vh] overflow-y-auto rounded-xl border border-[#E2E8F0] dark:border-slate-700 divide-y divide-[#EDF1F5] dark:divide-slate-800">
+            {filteredAssets.map((asset) => {
+              const locationName = snapshot.locations.find((l) => l.id === asset.location_id)?.name || '—';
+              const checked = selectedQrAssetIds.includes(asset.id);
+              return (
+                <label key={asset.id} className="flex items-center gap-3 p-3 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={(e) => setSelectedQrAssetIds((prev) => e.target.checked ? [...prev, asset.id] : prev.filter((id) => id !== asset.id))}
+                    className="w-4 h-4 accent-blue-600"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold">{asset.asset_code} · {asset.name}</span>
+                    <span className="block text-xs text-slate-500">{locationName}</span>
+                  </span>
+                </label>
+              );
+            })}
+            {filteredAssets.length === 0 && <div className="p-5 text-center text-sm text-slate-500">تجهیزی برای انتخاب وجود ندارد.</div>}
+          </div>
+          <p className="text-xs text-slate-500">هر برچسب فقط شامل QR، کد تجهیز، نام تجهیز و موقعیت مکانی است. تاریخ سررسید بازرسی در خروجی چاپی درج نمی‌شود.</p>
+        </div>
       </Modal>
 
       {/* Edit Asset Master Data Modal */}
