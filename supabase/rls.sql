@@ -43,7 +43,7 @@ STABLE
 SECURITY DEFINER
 SET search_path = public
 AS $$
-  SELECT COALESCE(public.current_user_role() IN ('hse_manager', 'hse_officer'), FALSE);
+  SELECT COALESCE(public.current_user_role() IN ('super_admin', 'hse_manager', 'hse_officer'), FALSE);
 $$;
 
 -- Enable RLS on all operational tables
