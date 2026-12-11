@@ -45,7 +45,7 @@ export function canManageLocationsAndDepts(role: UserRole): boolean {
 }
 
 export function canManageAssetsAndRisks(role: UserRole): boolean {
-  return role === 'hse_manager' || role === 'hse_officer';
+  return role === 'super_admin' || role === 'hse_manager' || role === 'hse_officer';
 }
 
 export function canViewConfidentialIncidents(role: UserRole): boolean {
