@@ -13,6 +13,7 @@ export const AuthGate: React.FC = () => {
     loginProductionUser,
     switchEnvironment,
     productionVerified,
+    supabaseConfigured,
     theme,
     toggleTheme,
   } = useHse();
@@ -103,8 +104,8 @@ export const AuthGate: React.FC = () => {
               <button
                 type="button"
                 onClick={() => switchEnvironment('production')}
-                disabled={!productionVerified}
-                title={productionVerified ? 'ورود به محیط عملیاتی' : 'نیازمند تایید و راه‌اندازی ادمین'}
+                disabled={!supabaseConfigured}
+                title={supabaseConfigured ? 'ورود به محیط عملیاتی از طریق Supabase' : 'تنظیمات اتصال Supabase در این نسخه در دسترس نیست'}
                 className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                   environment === 'production'
                     ? 'bg-white dark:bg-slate-900 text-[#14243A] dark:text-slate-100 shadow-xs'
