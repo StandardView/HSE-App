@@ -1160,7 +1160,8 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     if (!snapshot.departments.some((department) =>
       department.id === updatedFields.department_id &&
-      department.organization_id === snapshot.organization.id
+      department.organization_id === snapshot.organization.id &&
+      (department.status === 'active' || department.id === existing.department_id)
     )) {
       throw new Error('واحد بهره‌بردار انتخاب‌شده معتبر نیست.');
     }
