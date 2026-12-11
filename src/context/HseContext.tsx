@@ -702,7 +702,21 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     for (const op of pending) {
       try {
-        // Conflict detection against snapshot/server timestamp
+        // Fail closed in production until this entity type has a real remote upsert handler.
+        // Never report an IndexedDB-only operation as successfully synchronized.
+        if (environment === 'production') {
+          await updateSyncOperation({
+            ...op,
+            status: 'sync_failed',
+            error_message: sb
+              ? 'همگام‌سازی ابری این نوع رکورد هنوز پیاده‌سازی نشده است؛ داده به‌عنوان همگام‌شده علامت نخورد.'
+              : 'اتصال Supabase برقرار نیست؛ عملیات فقط در حافظه محلی باقی مانده است.',
+          });
+          failedCount++;
+          continue;
+        }
+
+        // Conflict detection against local snapshot timestamp in demo mode
         let serverUpdatedAt: string | undefined;
         if (op.entity_type === 'inspection') {
           serverUpdatedAt = snapshot.inspections.find((i) => i.id === op.entity_id)?.updated_at;
