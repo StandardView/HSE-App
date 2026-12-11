@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import QRCode from 'qrcode';
 import {
   Download,
@@ -20,7 +21,9 @@ import {
   canManageAssetsAndRisks,
 } from '../services/permissions';
 import { formatJalaliDate, toPersianDigits } from '../utils/jalali';
-import { exportToCsv, parseCsvText } from '../utils/exportUtils';
+import { exportToCsv, parseCsvText, printOrDownloadQrLabel, triggerDownload } from '../utils/exportUtils';
+
+const BatchQrPrintModal = lazy(() => import('../components/BatchQrPrintModal'));
 import { PageHeader } from '../components/ui/PageHeader';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Modal } from '../components/ui/Modal';
@@ -65,6 +68,8 @@ export const AssetsModule: React.FC = () => {
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [showNewModal, setShowNewModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
+  const [showBatchQrModal, setShowBatchQrModal] = useState(false);
+  const [isPrintingLabel, setIsPrintingLabel] = useState(false);
   const [eName, setEName] = useState('');
   const [eType, setEType] = useState<AssetType>('fire_extinguisher');
   const [eLoc, setELoc] = useState('');
@@ -327,6 +332,64 @@ export const AssetsModule: React.FC = () => {
     );
   };
 
+  const handlePrintQrLabel = async () => {
+    if (!activeAsset || isPrintingLabel) return;
+    setIsPrintingLabel(true);
+    try {
+      const locName = snapshot.locations.find((l) => l.id === activeAsset.location_id)?.name || 'موقعیت ثبت‌نشده';
+      const outcome = await printOrDownloadQrLabel({
+        assetCode: activeAsset.asset_code,
+        qrToken: activeAsset.qr_token,
+        assetName: activeAsset.name,
+        locationName: locName,
+        qrDataUrl,
+      });
+      if (outcome === 'downloaded') {
+        showToast('success', 'نسخه چاپی برچسب QR آماده و دانلود شد.');
+      }
+    } finally {
+      setIsPrintingLabel(false);
+    }
+  };
+
+  const handleSingleAssetExport = async (format: 'png' | 'pdf') => {
+    if (!activeAsset || isPrintingLabel) return;
+    setIsPrintingLabel(true);
+    try {
+      const {
+        mapAssetsToBatchLabels,
+        generateA4BatchQrPngOrZip,
+        generateA4BatchQrPdfBlob,
+      } = await import('../services/qrBatchPrint');
+      const labels = mapAssetsToBatchLabels(
+        [activeAsset],
+        snapshot.locations,
+        window.location.origin
+      );
+      if (format === 'png') {
+        const res = await generateA4BatchQrPngOrZip(labels, {
+          origin: window.location.origin,
+          showCutLines: true,
+          isDemo: snapshot.organization.is_demo,
+        });
+        triggerDownload(res.blob, res.filename);
+        showToast('success', `تصویر PNG با کیفیت ۳۰۰ DPI (${res.filename}) دانلود شد.`);
+      } else {
+        const blob = await generateA4BatchQrPdfBlob(labels, {
+          origin: window.location.origin,
+          showCutLines: true,
+          isDemo: snapshot.organization.is_demo,
+        });
+        triggerDownload(blob, `${activeAsset.asset_code}-QR-A4.pdf`);
+        showToast('success', 'فایل PDF استاندارد A4 با QR ۳۰×۳۰ میلی‌متر دانلود شد.');
+      }
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'خطا در تولید خروجی برچسب');
+    } finally {
+      setIsPrintingLabel(false);
+    }
+  };
+
   const canEdit = currentUser ? canManageAssetsAndRisks(currentUser.role) : false;
 
   return (
@@ -336,6 +399,14 @@ export const AssetsModule: React.FC = () => {
         description="شناسنامه تجهیزات اطفای حریق، کمک‌های اولیه و ایمنی هتل به همراه تولید و چاپ برچسب QR Code"
         actions={
           <>
+            <button
+              type="button"
+              onClick={() => setShowBatchQrModal(true)}
+              className={UI_BTN_NAVY}
+            >
+              <Printer className="w-4 h-4" />
+              <span>چاپ گروهی QR Code</span>
+            </button>
             <button type="button" onClick={handleExportAssets} className={UI_BTN_SECONDARY}>
               <Download className="w-4 h-4" />
               <span>خروجی CSV</span>
@@ -636,14 +707,33 @@ export const AssetsModule: React.FC = () => {
                 ) : (
                   <div className="w-36 h-36 flex items-center justify-center text-slate-400">در حال تولید QR...</div>
                 )}
-                <div className="font-mono text-[11px] font-bold mt-1">{activeAsset.qr_token}</div>
+                <div className="font-mono text-[11px] font-bold mt-1">{activeAsset.asset_code}</div>
+                <div className="no-print mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleSingleAssetExport('png')}
+                    disabled={isPrintingLabel}
+                    className="px-2.5 py-1 rounded-md border border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#EFF6FF] hover:border-[#2563EB] text-[11px] font-medium text-[#172033] disabled:opacity-50 cursor-pointer"
+                  >
+                    دریافت PNG
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSingleAssetExport('pdf')}
+                    disabled={isPrintingLabel}
+                    className="px-2.5 py-1 rounded-md bg-[#2563EB] hover:bg-[#1D4ED8] text-[11px] font-medium text-white disabled:opacity-50 cursor-pointer"
+                  >
+                    دریافت PDF
+                  </button>
+                </div>
                 <button
                   type="button"
-                  onClick={() => window.print()}
-                  className="no-print mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-[#2563EB] hover:underline cursor-pointer"
+                  onClick={handlePrintQrLabel}
+                  disabled={isPrintingLabel || !qrDataUrl}
+                  className="no-print mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-[#64748B] hover:text-[#2563EB] hover:underline disabled:opacity-50 cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
-                  <span>چاپ برچسب QR</span>
+                  <span>{isPrintingLabel ? 'در حال آماده‌سازی...' : 'چاپ برچسب QR'}</span>
                 </button>
               </div>
             </div>
@@ -890,6 +980,44 @@ export const AssetsModule: React.FC = () => {
           </div>
         </form>
       </Modal>
+
+      {/* Batch QR Code Print Modal (lazy-loaded) */}
+      {showBatchQrModal && (
+        <Suspense fallback={null}>
+          <BatchQrPrintModal
+            open={showBatchQrModal}
+            onClose={() => setShowBatchQrModal(false)}
+            allAssets={snapshot.assets}
+            filteredAssets={filteredAssets}
+            locations={snapshot.locations}
+            isDemo={snapshot.organization.is_demo}
+            showToast={showToast}
+          />
+        </Suspense>
+      )}
+
+      {/* Dedicated Single-Label Print Portal */}
+      {activeAsset &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="qr-print-portal hidden print:flex flex-col items-center justify-center p-6 bg-white text-[#172033]">
+            <div className="w-[58mm] min-h-[64mm] border border-dashed border-[#CBD5E1] p-[4mm] text-center flex flex-col items-center justify-between bg-white">
+              {qrDataUrl && (
+                <img src={qrDataUrl} alt={`QR ${activeAsset.asset_code}`} className="w-[30mm] h-[30mm] mx-auto" />
+              )}
+              <div className="font-mono text-xs font-bold text-[#0F172A] mt-2">
+                {activeAsset.asset_code}
+              </div>
+              <div className="text-[11px] font-semibold text-[#172033] leading-snug mt-1">
+                {activeAsset.name}
+              </div>
+              <div className="text-[10px] text-[#475569] mt-1">
+                {snapshot.locations.find((l) => l.id === activeAsset.location_id)?.name || 'موقعیت ثبت‌نشده'}
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

@@ -228,6 +228,17 @@
   .print-break-inside-avoid {
     break-inside: avoid;
   }
+
+  body.printing-qr-label > *:not(.qr-print-portal) {
+    display: none !important;
+  }
+
+  body.printing-qr-label .qr-print-portal {
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

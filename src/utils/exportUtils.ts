@@ -2,7 +2,7 @@ import { formatJalaliDate } from './jalali';
 import type { HseDatabaseSnapshot } from '../types/hse';
 
 // Trigger local browser download with zero server dependency
-function triggerDownload(blob: Blob, filename: string): void {
+export function triggerDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -184,4 +184,173 @@ export function parseCsvText(text: string): string[][] {
   row.push(field.trim());
   if (row.some((cell) => cell !== '')) rows.push(row);
   return rows;
+}
+
+export interface PrintableQrLabelInput {
+  assetCode: string;
+  qrToken: string;
+  assetName: string;
+  locationName: string;
+  qrDataUrl: string;
+}
+
+export function downloadPrintableQrLabelHtml(input: PrintableQrLabelInput): void {
+  const esc = (s: unknown) =>
+    String(s ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+  const safeImgSrc = input.qrDataUrl.startsWith('data:image/') ? input.qrDataUrl : '';
+
+  const html = `<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <title>برچسب QR تجهیز ${esc(input.assetCode)}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    @page { size: auto; margin: 10mm; }
+    * { box-sizing: border-box; font-family: 'Vazirmatn', Tahoma, sans-serif; }
+    body {
+      margin: 0;
+      padding: 24px;
+      background: #f8fafc;
+      color: #172033;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      gap: 16px;
+    }
+    .card {
+      width: 58mm;
+      min-height: 64mm;
+      background: #ffffff;
+      border: 1px dashed #cbd5e1;
+      padding: 4mm 3mm;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .qr {
+      width: 30mm;
+      height: 30mm;
+      display: block;
+      margin: 0 auto 2.5mm;
+    }
+    .code {
+      font-family: monospace;
+      font-size: 10pt;
+      font-weight: 700;
+      color: #0f172a;
+      letter-spacing: 0.4px;
+    }
+    .name {
+      font-size: 8.5pt;
+      font-weight: 600;
+      margin-top: 1.5mm;
+      line-height: 1.4;
+      color: #172033;
+      word-break: break-word;
+    }
+    .location {
+      font-size: 7.5pt;
+      color: #475569;
+      margin-top: 1.5mm;
+      line-height: 1.35;
+      word-break: break-word;
+    }
+    .print-btn {
+      background: #2563eb;
+      color: #ffffff;
+      border: none;
+      border-radius: 9px;
+      padding: 10px 20px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    @media print {
+      body { background: #ffffff; padding: 0; min-height: auto; }
+      .print-btn { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    ${safeImgSrc ? `<img class="qr" src="${safeImgSrc}" alt="QR ${esc(input.assetCode)}" />` : ''}
+    <div class="code">${esc(input.assetCode)}</div>
+    <div class="name">${esc(input.assetName)}</div>
+    <div class="location">${esc(input.locationName || 'موقعیت ثبت‌نشده')}</div>
+  </div>
+  <button class="print-btn" onclick="window.print()">چاپ برچسب</button>
+  <script>
+    window.addEventListener('load', function () {
+      setTimeout(function () {
+        try { window.print(); } catch (e) {}
+      }, 200);
+    });
+  </script>
+</body>
+</html>`;
+
+  const blob = new Blob(['\uFEFF' + html], { type: 'text/html;charset=utf-8' });
+  triggerDownload(blob, `${input.assetCode || 'asset'}-QR-label.html`);
+}
+
+export function printOrDownloadQrLabel(
+  input: PrintableQrLabelInput
+): Promise<'printed' | 'downloaded'> {
+  return new Promise((resolve) => {
+    let printTriggered = false;
+    let settled = false;
+
+    const cleanup = () => {
+      document.body.classList.remove('printing-qr-label');
+      window.removeEventListener('beforeprint', onBeforePrint);
+      window.removeEventListener('afterprint', onAfterPrint);
+    };
+
+    const onBeforePrint = () => {
+      printTriggered = true;
+    };
+
+    const onAfterPrint = () => {
+      if (!settled) {
+        settled = true;
+        cleanup();
+        resolve('printed');
+      }
+    };
+
+    window.addEventListener('beforeprint', onBeforePrint);
+    window.addEventListener('afterprint', onAfterPrint);
+    document.body.classList.add('printing-qr-label');
+
+    requestAnimationFrame(() => {
+      try {
+        window.print();
+      } catch {
+        // Sandboxed or unsupported print
+      }
+
+      setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        if (printTriggered) {
+          cleanup();
+          resolve('printed');
+        } else {
+          cleanup();
+          downloadPrintableQrLabelHtml(input);
+          resolve('downloaded');
+        }
+      }, 350);
+    });
+  });
 }
