@@ -189,7 +189,9 @@ interface HseContextValue {
   // Admin & Org Configuration
   addLocation: (loc: Omit<HotelLocation, 'id' | 'organization_id' | 'created_at' | 'updated_at'>) => Promise<void>;
   toggleLocationActive: (id: string) => Promise<void>;
+  deleteLocation: (id: string) => Promise<void>;
   addDepartment: (dept: Omit<Department, 'id' | 'organization_id' | 'created_at' | 'updated_at'>) => Promise<void>;
+  deleteDepartment: (id: string) => Promise<void>;
   addUserProfile: (u: Omit<UserProfile, 'id' | 'organization_id' | 'created_at' | 'updated_at'>) => Promise<void>;
   updateUserRoleOrStatus: (id: string, role: UserRole, status: UserProfile['status']) => Promise<void>;
   createTemplate: (input: {
@@ -1540,6 +1542,54 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast('success', 'وضعیت موقعیت مکانی به‌روزرسانی شد.');
   };
 
+  const deleteLocation: HseContextValue['deleteLocation'] = async (id) => {
+    const user = requireUser();
+    if (!canManageLocationsAndDepts(user.role)) throw new Error('فقط مدیر ارشد یا مدیر HSE مجاز به حذف موقعیت است.');
+    const existing = snapshot.locations.find((l) => l.id === id);
+    if (!existing) throw new Error('موقعیت مکانی یافت نشد.');
+
+    const referenced =
+      snapshot.assets.some((x) => x.location_id === id) ||
+      snapshot.inspections.some((x) => x.location_id === id) ||
+      snapshot.findings.some((x) => x.location_id === id) ||
+      snapshot.incidents.some((x) => x.location_id === id) ||
+      snapshot.permits.some((x) => x.location_id === id) ||
+      snapshot.riskAssessments.some((x) => x.location_id === id);
+    if (referenced) throw new Error('این موقعیت به یک یا چند رکورد عملیاتی متصل است؛ ابتدا وابستگی‌ها را اصلاح کنید.');
+
+    const sb = environment === 'production' ? getSupabaseClient() : null;
+    if (environment === 'production' && !sb) throw new Error('اتصال Supabase برقرار نیست؛ موقعیت حذف نشد.');
+    if (sb) {
+      const { data, error } = await sb.from('locations').delete()
+        .eq('id', id).eq('organization_id', snapshot.organization.id).select('id').maybeSingle();
+      if (error) {
+        if (error.code === '23503') throw new Error('حذف ممکن نیست؛ این موقعیت در یک یا چند رکورد دیگر استفاده شده است.');
+        throw new Error(error.message || 'حذف موقعیت از پایگاه داده مرکزی ناموفق بود.');
+      }
+      if (!data) throw new Error('موقعیت حذف نشد؛ رکورد یافت نشد یا دسترسی کافی ندارید.');
+      const { error: auditError } = await sb.from('audit_events').insert({
+        organization_id: snapshot.organization.id,
+        actor_id: user.id,
+        actor_name: user.full_name,
+        actor_role: user.role,
+        action: 'حذف موقعیت مکانی',
+        entity_type: 'location',
+        entity_id: id,
+        details: existing.name,
+      });
+      if (auditError) showToast('warning', 'موقعیت حذف شد، اما ثبت رویداد ممیزی در سرور ناموفق بود.');
+    }
+
+    const nextSnap: HseDatabaseSnapshot = {
+      ...snapshot,
+      locations: snapshot.locations.filter((l) => l.id !== id),
+      auditEvents: appendAudit(snapshot, 'حذف موقعیت مکانی', 'location', id, existing.name),
+    };
+    await persistSnapshot(nextSnap);
+    if (!sb) showToast('success', 'موقعیت از محیط دمو حذف شد.');
+    else showToast('success', 'موقعیت از پایگاه داده مرکزی حذف شد.');
+  };
+
   const addDepartment: HseContextValue['addDepartment'] = async (dept) => {
     const user = requireUser();
     if (!canManageLocationsAndDepts(user.role)) {
@@ -1581,6 +1631,70 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
     await persistSnapshot(nextSnap);
     showToast('success', `واحد «${newDept.name}» در ${sb ? 'پایگاه داده مرکزی' : 'محیط دمو'} ذخیره شد.`);
+  };
+
+  const deleteDepartment: HseContextValue['deleteDepartment'] = async (id) => {
+    const user = requireUser();
+    if (!canManageLocationsAndDepts(user.role)) throw new Error('فقط مدیر ارشد یا مدیر HSE مجاز به حذف واحد است.');
+    const existing = snapshot.departments.find((d) => d.id === id);
+    if (!existing) throw new Error('واحد سازمانی یافت نشد.');
+
+    const referenced =
+      snapshot.users.some((x) => x.department_id === id) ||
+      snapshot.templates.some((x) => x.department_id === id) ||
+      snapshot.inspections.some((x) => x.department_id === id) ||
+      snapshot.findings.some((x) => x.department_id === id) ||
+      snapshot.correctiveActions.some((x) => x.department_id === id) ||
+      snapshot.assets.some((x) => x.department_id === id) ||
+      snapshot.riskAssessments.some((x) => x.department_id === id) ||
+      snapshot.permits.some((x) => x.department_id === id) ||
+      snapshot.incidents.some((x) => x.department_id === id);
+    if (referenced) throw new Error('این واحد به کاربران یا رکوردهای عملیاتی متصل است؛ ابتدا وابستگی‌ها را اصلاح کنید.');
+
+    const sb = environment === 'production' ? getSupabaseClient() : null;
+    if (environment === 'production' && !sb) throw new Error('اتصال Supabase برقرار نیست؛ واحد حذف نشد.');
+    if (sb) {
+      const [profilesResult, templatesResult] = await Promise.all([
+        sb.from('profiles').select('id', { count: 'exact', head: true })
+          .eq('organization_id', snapshot.organization.id).eq('department_id', id),
+        sb.from('inspection_templates').select('id', { count: 'exact', head: true })
+          .eq('organization_id', snapshot.organization.id).eq('department_id', id),
+      ]);
+      if (profilesResult.error || templatesResult.error) {
+        throw new Error((profilesResult.error || templatesResult.error)?.message || 'بررسی وابستگی‌های واحد ناموفق بود.');
+      }
+      if ((profilesResult.count || 0) > 0 || (templatesResult.count || 0) > 0) {
+        throw new Error('این واحد به کاربران یا قالب‌های بازرسی متصل است؛ ابتدا وابستگی‌ها را اصلاح کنید.');
+      }
+
+      const { data, error } = await sb.from('departments').delete()
+        .eq('id', id).eq('organization_id', snapshot.organization.id).select('id').maybeSingle();
+      if (error) {
+        if (error.code === '23503') throw new Error('حذف ممکن نیست؛ این واحد در یک یا چند رکورد دیگر استفاده شده است.');
+        throw new Error(error.message || 'حذف واحد از پایگاه داده مرکزی ناموفق بود.');
+      }
+      if (!data) throw new Error('واحد حذف نشد؛ رکورد یافت نشد یا دسترسی کافی ندارید.');
+      const { error: auditError } = await sb.from('audit_events').insert({
+        organization_id: snapshot.organization.id,
+        actor_id: user.id,
+        actor_name: user.full_name,
+        actor_role: user.role,
+        action: 'حذف واحد سازمانی',
+        entity_type: 'department',
+        entity_id: id,
+        details: existing.name,
+      });
+      if (auditError) showToast('warning', 'واحد حذف شد، اما ثبت رویداد ممیزی در سرور ناموفق بود.');
+    }
+
+    const nextSnap: HseDatabaseSnapshot = {
+      ...snapshot,
+      departments: snapshot.departments.filter((d) => d.id !== id),
+      auditEvents: appendAudit(snapshot, 'حذف واحد سازمانی', 'department', id, existing.name),
+    };
+    await persistSnapshot(nextSnap);
+    if (!sb) showToast('success', 'واحد از محیط دمو حذف شد.');
+    else showToast('success', 'واحد از پایگاه داده مرکزی حذف شد.');
   };
 
   const addUserProfile: HseContextValue['addUserProfile'] = async (u) => {
@@ -1743,7 +1857,9 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     updateIncident,
     addLocation,
     toggleLocationActive,
+    deleteLocation,
     addDepartment,
+    deleteDepartment,
     addUserProfile,
     updateUserRoleOrStatus,
     createTemplate,
