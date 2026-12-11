@@ -12,7 +12,6 @@ export const AuthGate: React.FC = () => {
     loginDemoUser,
     loginProductionUser,
     switchEnvironment,
-    productionVerified,
     supabaseConfigured,
     theme,
     toggleTheme,
