@@ -9,6 +9,7 @@ import {
   RefreshCw,
   RotateCcw,
   Shield,
+  Trash2,
   Users,
 } from 'lucide-react';
 import { useHse } from '../context/HseContext';
@@ -56,7 +57,9 @@ export const AdminModule: React.FC = () => {
     runSyncNow,
     addLocation,
     toggleLocationActive,
+    deleteLocation,
     addDepartment,
+    deleteDepartment,
     addUserProfile,
     updateUserRoleOrStatus,
     resetDemoData,
@@ -66,6 +69,8 @@ export const AdminModule: React.FC = () => {
 
   const [subTab, setSubTab] = useState<'locations' | 'users' | 'production' | 'audit' | 'sync'>('locations');
   const [auditPage, setAuditPage] = useState(1);
+  const [confirmDeleteLocation, setConfirmDeleteLocation] = useState<string | null>(null);
+  const [confirmDeleteDepartment, setConfirmDeleteDepartment] = useState<string | null>(null);
 
   // Location form
   const [locCode, setLocCode] = useState('');
@@ -119,6 +124,24 @@ export const AdminModule: React.FC = () => {
       setLocFloor('');
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : 'خطا');
+    }
+  };
+
+  const handleDeleteLocation = async (id: string) => {
+    try {
+      await deleteLocation(id);
+      setConfirmDeleteLocation(null);
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'حذف موقعیت ناموفق بود.');
+    }
+  };
+
+  const handleDeleteDepartment = async (id: string) => {
+    try {
+      await deleteDepartment(id);
+      setConfirmDeleteDepartment(null);
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'حذف واحد ناموفق بود.');
     }
   };
 
@@ -305,17 +328,31 @@ export const AdminModule: React.FC = () => {
                     </div>
                   </div>
                   {canManageLoc ? (
-                    <button
-                      type="button"
-                      onClick={() => toggleLocationActive(loc.id)}
-                      className={`px-3 py-1.5 rounded-lg border text-xs font-medium shrink-0 transition-colors cursor-pointer ${
-                        loc.is_active
-                          ? 'bg-emerald-50 border-emerald-200 text-[#15803D] hover:bg-emerald-100 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-300'
-                          : 'bg-slate-100 border-slate-200 text-[#64748B] hover:bg-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-400'
-                      }`}
-                    >
-                      {loc.is_active ? 'فعال (کلیک برای غیرفعالسازی)' : 'غیرفعال'}
-                    </button>
+                    <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => toggleLocationActive(loc.id)}
+                        className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
+                          loc.is_active
+                            ? 'bg-emerald-50 border-emerald-200 text-[#15803D] hover:bg-emerald-100 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-300'
+                            : 'bg-slate-100 border-slate-200 text-[#64748B] hover:bg-slate-200 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-400'
+                        }`}
+                      >
+                        {loc.is_active ? 'فعال (کلیک برای غیرفعالسازی)' : 'غیرفعال'}
+                      </button>
+                      {confirmDeleteLocation === loc.id ? (
+                        <>
+                          <span className="text-[11px] text-red-600 dark:text-red-400">حذف قطعی شود؟</span>
+                          <button type="button" onClick={() => handleDeleteLocation(loc.id)} className={UI_BTN_DANGER}>تأیید حذف</button>
+                          <button type="button" onClick={() => setConfirmDeleteLocation(null)} className={UI_BTN_SECONDARY}>لغو</button>
+                        </>
+                      ) : (
+                        <button type="button" onClick={() => setConfirmDeleteLocation(loc.id)} className={`${UI_BTN_DANGER} px-2.5 py-1.5`} aria-label={`حذف موقعیت ${loc.name}`}>
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>حذف</span>
+                        </button>
+                      )}
+                    </div>
                   ) : (
                     <StatusBadge
                       tone={loc.is_active ? 'success' : 'neutral'}
@@ -427,6 +464,43 @@ export const AdminModule: React.FC = () => {
                   ثبت واحد
                 </button>
               </form>
+            )}
+
+            {canManageLoc && (
+              <div className={`${UI_CARD} p-4 space-y-3`}>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-sm font-semibold text-[#172033] dark:text-slate-100">واحدهای سازمانی ({toPersianDigits(snapshot.departments.length)})</div>
+                </div>
+                {snapshot.departments.length === 0 ? (
+                  <p className="text-xs text-[#64748B] dark:text-slate-400">هنوز واحدی ثبت نشده است.</p>
+                ) : (
+                  <div className="divide-y divide-[#EDF1F5] dark:divide-slate-800">
+                    {snapshot.departments.map((dept) => (
+                      <div key={dept.id} className="py-3 flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2 text-xs">
+                            <span className="font-mono font-semibold text-[#14243A] dark:text-blue-300">{dept.code}</span>
+                            <span className="font-semibold text-[#172033] dark:text-slate-100">{dept.name}</span>
+                          </div>
+                          {dept.manager_name && <div className="text-[11px] text-[#64748B] mt-1">مسئول: {dept.manager_name}</div>}
+                        </div>
+                        {confirmDeleteDepartment === dept.id ? (
+                          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                            <span className="text-[11px] text-red-600 dark:text-red-400">حذف قطعی شود؟</span>
+                            <button type="button" onClick={() => handleDeleteDepartment(dept.id)} className={UI_BTN_DANGER}>تأیید</button>
+                            <button type="button" onClick={() => setConfirmDeleteDepartment(null)} className={UI_BTN_SECONDARY}>لغو</button>
+                          </div>
+                        ) : (
+                          <button type="button" onClick={() => setConfirmDeleteDepartment(dept.id)} className={`${UI_BTN_DANGER} px-2.5 py-1.5 shrink-0`} aria-label={`حذف واحد ${dept.name}`}>
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>حذف</span>
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             )}
           </div>
         </div>
