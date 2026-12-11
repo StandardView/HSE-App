@@ -676,7 +676,7 @@ export const AssetsModule: React.FC = () => {
                 <div className="font-mono text-[11px] font-bold mt-1">{activeAsset.qr_token}</div>
                 <button
                   type="button"
-                  onClick={() => window.print()}
+                  onClick={() => { setSelectedQrAssetIds([activeAsset.id]); setShowQrBatchModal(true); }}
                   className="no-print mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-[#2563EB] hover:underline cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
