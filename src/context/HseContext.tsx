@@ -314,7 +314,10 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           const found = resolved.users.find((u) => u.id === savedUserId) || resolved.users[1] || null;
           setCurrentUser(found);
         } else {
-          const found = resolved.users.find((u) => u.id === savedUserId) || null;
+          // A locally cached production profile is never proof of cloud authentication.
+          const found = getSupabaseClient()
+            ? null
+            : resolved.users.find((u) => u.id === savedUserId) || null;
           setCurrentUser(found);
         }
       } finally {
@@ -632,7 +635,13 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setEnvironment(target);
       setSnapshot(nextSnap);
       setSyncQueue(queue);
-      setCurrentUser(target === 'demo' ? nextSnap.users[1] ?? null : nextSnap.users[0] ?? null);
+      setCurrentUser(
+        target === 'demo'
+          ? nextSnap.users[1] ?? null
+          : getSupabaseClient()
+          ? null
+          : nextSnap.users[0] ?? null
+      );
       showToast(
         'success',
         target === 'demo' ? 'محیط دمو (داده‌های آزمایشی) فعال شد.' : 'محیط عملیاتی هتل آراز فعال شد.'
