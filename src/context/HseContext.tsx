@@ -1178,6 +1178,7 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const now = new Date().toISOString();
     const updatedAsset: Asset = { ...existing, ...updatedFields, updated_at: now };
     const sb = environment === 'production' ? getSupabaseClient() : null;
+    let auditFailed = false;
     if (environment === 'production') {
       if (!sb) throw new Error('اتصال Supabase برای ویرایش تجهیزات عملیاتی تنظیم نشده است.');
       const { data, error } = await sb.from('assets')
@@ -1199,9 +1200,7 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         entity_id: assetId,
         details: { asset_code: existing.asset_code, changes: changedFields },
       });
-      if (auditError) {
-        showToast('warning', 'شناسنامه تجهیز به‌روزرسانی شد، اما ثبت رویداد ممیزی در سرور ناموفق بود.');
-      }
+      if (auditError) auditFailed = true;
     }
 
     const nextSnap: HseDatabaseSnapshot = {
@@ -1216,7 +1215,12 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ),
     };
     await persistSnapshot(nextSnap);
-    showToast('success', `شناسنامه تجهیز ${existing.asset_code} به‌روزرسانی شد.`);
+    showToast(
+      auditFailed ? 'warning' : 'success',
+      auditFailed
+        ? `شناسنامه تجهیز ${existing.asset_code} به‌روزرسانی شد، اما ثبت رویداد ممیزی در سرور ناموفق بود.`
+        : `شناسنامه تجهیز ${existing.asset_code} به‌روزرسانی شد.`
+    );
   };
 
   const importAssetsBulk: HseContextValue['importAssetsBulk'] = async (items) => {
