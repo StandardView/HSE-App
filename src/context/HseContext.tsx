@@ -64,6 +64,7 @@ export type ModuleRoute =
 interface HseContextValue {
   environment: AppEnvironment;
   productionVerified: boolean;
+  supabaseConfigured: boolean;
   snapshot: HseDatabaseSnapshot;
   currentUser: UserProfile | null;
   isLoading: boolean;
@@ -231,6 +232,7 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [environment, setEnvironment] = useState<AppEnvironment>('demo');
   const [productionVerified, setProductionVerified] = useState(false);
+  const supabaseConfigured = Boolean(getSupabaseClient());
   const [snapshot, setSnapshot] = useState<HseDatabaseSnapshot>(() => buildDemoDataset());
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => {
     const initial = buildDemoDataset();
@@ -292,7 +294,8 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       try {
         const savedEnv = (await loadMeta<AppEnvironment>('active_env')) || 'demo';
         const prodVer = (await loadMeta<boolean>('production_verified')) || false;
-        const targetEnv: AppEnvironment = savedEnv === 'production' && prodVer ? 'production' : 'demo';
+        const cloudConfigured = Boolean(getSupabaseClient());
+        const targetEnv: AppEnvironment = savedEnv === 'production' && (prodVer || cloudConfigured) ? 'production' : 'demo';
 
         const stored = await loadSnapshotFromIdb(targetEnv);
         let resolved: HseDatabaseSnapshot;
@@ -391,7 +394,10 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const loginProductionUser = useCallback(
     async (email: string, password: string) => {
       const sb = getSupabaseClient();
-      if (sb) {
+      if (!sb) {
+        throw new Error('اتصال Supabase در این نسخه پیکربندی نشده است. ورود عملیاتی امکان‌پذیر نیست.');
+      }
+      {
         const { data: authData, error: authError } = await sb.auth.signInWithPassword({ email, password });
         if (authError || !authData.user) {
           throw new Error(authError?.message || 'ایمیل یا رمز عبور نامعتبر است.');
@@ -515,16 +521,7 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return;
       }
 
-      const localUser = snapshot.users.find(
-        (u) => u.email.toLowerCase() === email.trim().toLowerCase() && u.status === 'active'
-      );
-      if (!localUser || password.length < 6) {
-        throw new Error('حساب کاربری معتبر یافت نشد یا رمز عبور کوتاه است (برای اتصال ابری، Supabase را تنظیم کنید).');
-      }
-      setCurrentUser(localUser);
-      await saveMeta('active_user_production', localUser.id);
-      showToast('success', `خوش آمدید، ${localUser.full_name}`);
-    },
+undefined    },
     [showToast, snapshot]
   );
 
@@ -617,8 +614,8 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const switchEnvironment = useCallback(
     async (target: AppEnvironment) => {
-      if (target === 'production' && !productionVerified) {
-        showToast('warning', 'ابتدا در بخش تنظیمات مدیر، سازمان عملیاتی را تایید و پیکربندی کنید.');
+      if (target === 'production' && !getSupabaseClient()) {
+        showToast('warning', 'اتصال Supabase برای ورود به محیط عملیاتی پیکربندی نشده است.');
         setActiveRoute('admin');
         return;
       }
@@ -1818,6 +1815,7 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const value: HseContextValue = {
     environment,
     productionVerified,
+    supabaseConfigured,
     snapshot,
     currentUser,
     isLoading,
