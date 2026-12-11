@@ -46,7 +46,7 @@ import {
   canUpdateDepartmentAction,
   canVerifyAndCloseFinding,
 } from '../services/permissions';
-import { getSavedSupabaseConfig, getSupabaseClient } from '../services/supabaseClient';
+import { getSupabaseClient } from '../services/supabaseClient';
 import { useOnlineStatus } from '../hooks/usePWAInstall';
 
 export type ModuleRoute =
@@ -729,35 +729,9 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           serverUpdatedAt = snapshot.findings.find((f) => f.id === op.entity_id)?.updated_at;
         }
 
-        // In production with Supabase configured, check remote record timestamp before pushing
-        if (sb && environment === 'production' && getSavedSupabaseConfig()) {
-          const tableName =
-            op.entity_type === 'inspection'
-              ? 'inspections'
-              : op.entity_type === 'finding'
-              ? 'findings'
-              : op.entity_type === 'corrective_action'
-              ? 'corrective_actions'
-              : op.entity_type === 'asset_inspection'
-              ? 'asset_inspections'
-              : 'incidents';
-
-          const { data: remoteRow } = await sb
-            .from(tableName)
-            .select('updated_at')
-            .eq('id', op.entity_id)
-            .maybeSingle();
-
-          if (remoteRow && detectConflict(op.base_updated_at, remoteRow.updated_at)) {
-            await updateSyncOperation({
-              ...op,
-              status: 'sync_failed',
-              error_message: 'تضاد نسخه: رکورد جدیدتر در سرور وجود دارد و بازنویسی خودکار متوقف شد.',
-            });
-            failedCount++;
-            continue;
-          }
-        } else if (op.action === 'status_change' && detectConflict(op.base_updated_at, serverUpdatedAt)) {
+        // Production operations are rejected above until remote upsert handlers exist.
+        // In demo mode, detect conflicts against the locally available record timestamp.
+        if (op.action === 'status_change' && detectConflict(op.base_updated_at, serverUpdatedAt)) {
           // Safe conflict check
           await updateSyncOperation({
             ...op,
