@@ -136,6 +136,7 @@ interface HseContextValue {
     dueDate: string;
   }) => Promise<void>;
   registerAsset: (input: Omit<Asset, 'id' | 'organization_id' | 'created_at' | 'updated_at' | 'maintenance_history'>) => Promise<Asset>;
+  updateAsset: (assetId: string, input: Pick<Asset, 'name' | 'asset_type' | 'location_id' | 'department_id' | 'manufacturer' | 'model' | 'serial_number' | 'inspection_frequency'>) => Promise<void>;
   importAssetsBulk: (items: Array<Omit<Asset, 'id' | 'organization_id' | 'created_at' | 'updated_at' | 'maintenance_history'>>) => Promise<number>;
   recordAssetInspection: (input: {
     assetId: string;
@@ -1126,6 +1127,103 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return newAsset;
   };
 
+  const updateAsset: HseContextValue['updateAsset'] = async (assetId, input) => {
+    const user = requireUser();
+    if (!canManageAssetsAndRisks(user.role)) {
+      throw new Error('فقط مدیر یا کارشناس HSE مجاز به ویرایش شناسنامه تجهیزات است.');
+    }
+    const existing = snapshot.assets.find((asset) => asset.id === assetId);
+    if (!existing || existing.organization_id !== snapshot.organization.id) {
+      throw new Error('تجهیز مورد نظر در سازمان جاری یافت نشد.');
+    }
+    if (environment === 'production' && !effectiveOnline) {
+      throw new Error('برای ویرایش شناسنامه تجهیز در پایگاه داده مرکزی، اتصال اینترنت باید برقرار باشد.');
+    }
+
+    const updatedFields = {
+      name: input.name.trim(),
+      asset_type: input.asset_type,
+      location_id: input.location_id,
+      department_id: input.department_id,
+      manufacturer: input.manufacturer.trim(),
+      model: input.model.trim(),
+      serial_number: input.serial_number.trim(),
+      inspection_frequency: input.inspection_frequency,
+    };
+    if (!updatedFields.name) throw new Error('نام تجهیز الزامی است.');
+    if (!snapshot.locations.some((location) =>
+      location.id === updatedFields.location_id &&
+      location.organization_id === snapshot.organization.id &&
+      (location.is_active || location.id === existing.location_id)
+    )) {
+      throw new Error('موقعیت انتخاب‌شده معتبر یا فعال نیست.');
+    }
+    if (!snapshot.departments.some((department) =>
+      department.id === updatedFields.department_id &&
+      department.organization_id === snapshot.organization.id &&
+      (department.status === 'active' || department.id === existing.department_id)
+    )) {
+      throw new Error('واحد بهره‌بردار انتخاب‌شده معتبر نیست.');
+    }
+
+    const changedFields = Object.fromEntries(
+      Object.entries(updatedFields)
+        .filter(([key, value]) => existing[key as keyof Asset] !== value)
+        .map(([key, value]) => [key, { from: existing[key as keyof Asset], to: value }])
+    );
+    if (Object.keys(changedFields).length === 0) {
+      showToast('success', 'تغییری در شناسنامه تجهیز اعمال نشد.');
+      return;
+    }
+
+    const now = new Date().toISOString();
+    const updatedAsset: Asset = { ...existing, ...updatedFields, updated_at: now };
+    const sb = environment === 'production' ? getSupabaseClient() : null;
+    let auditFailed = false;
+    if (environment === 'production') {
+      if (!sb) throw new Error('اتصال Supabase برای ویرایش تجهیزات عملیاتی تنظیم نشده است.');
+      const { data, error } = await sb.from('assets')
+        .update({ ...updatedFields, updated_by: user.id, updated_at: now })
+        .eq('id', assetId)
+        .eq('organization_id', snapshot.organization.id)
+        .select('id')
+        .maybeSingle();
+      if (error) throw new Error(`ویرایش شناسنامه در پایگاه داده مرکزی ناموفق بود: ${error.message}`);
+      if (!data) throw new Error('تجهیز ویرایش نشد؛ رکورد یافت نشد یا دسترسی کافی ندارید.');
+
+      const { error: auditError } = await sb.from('audit_events').insert({
+        organization_id: snapshot.organization.id,
+        actor_id: user.id,
+        actor_name: user.full_name,
+        actor_role: user.role,
+        action: 'ویرایش شناسنامه تجهیز',
+        entity_type: 'asset',
+        entity_id: assetId,
+        details: { asset_code: existing.asset_code, changes: changedFields },
+      });
+      if (auditError) auditFailed = true;
+    }
+
+    const nextSnap: HseDatabaseSnapshot = {
+      ...snapshot,
+      assets: snapshot.assets.map((asset) => asset.id === assetId ? updatedAsset : asset),
+      auditEvents: appendAudit(
+        snapshot,
+        'ویرایش شناسنامه تجهیز',
+        'asset',
+        assetId,
+        JSON.stringify({ asset_code: existing.asset_code, changes: changedFields })
+      ),
+    };
+    await persistSnapshot(nextSnap);
+    showToast(
+      auditFailed ? 'warning' : 'success',
+      auditFailed
+        ? `شناسنامه تجهیز ${existing.asset_code} به‌روزرسانی شد، اما ثبت رویداد ممیزی در سرور ناموفق بود.`
+        : `شناسنامه تجهیز ${existing.asset_code} به‌روزرسانی شد.`
+    );
+  };
+
   const importAssetsBulk: HseContextValue['importAssetsBulk'] = async (items) => {
     const user = requireUser();
     if (!canManageAssetsAndRisks(user.role)) {
@@ -1816,6 +1914,7 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     updateCorrectiveAction,
     createCorrectiveAction,
     registerAsset,
+    updateAsset,
     importAssetsBulk,
     recordAssetInspection,
     upsertRiskAssessment,
