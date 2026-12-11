@@ -397,8 +397,7 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (!sb) {
         throw new Error('اتصال Supabase در این نسخه پیکربندی نشده است. ورود عملیاتی امکان‌پذیر نیست.');
       }
-      {
-        const { data: authData, error: authError } = await sb.auth.signInWithPassword({ email, password });
+      const { data: authData, error: authError } = await sb.auth.signInWithPassword({ email, password });
         if (authError || !authData.user) {
           throw new Error(authError?.message || 'ایمیل یا رمز عبور نامعتبر است.');
         }
@@ -519,9 +518,7 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setCurrentUser(activeProfile);
         showToast('success', 'ورود موفق بود؛ اطلاعات تجهیزات از پایگاه داده مرکزی دریافت شد.');
         return;
-      }
-
-undefined    },
+    },
     [showToast, snapshot]
   );
 
