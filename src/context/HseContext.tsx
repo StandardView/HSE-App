@@ -596,13 +596,16 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       await saveSnapshotToIdb('production', cleanProd);
       await saveMeta('production_verified', true);
       await saveMeta('active_env', 'production');
-      await saveMeta('active_user_production', adminId);
+      const cloudConfigured = Boolean(getSupabaseClient());
+      await saveMeta('active_user_production', cloudConfigured ? null : adminId);
       setProductionVerified(true);
       setEnvironment('production');
       setSnapshot(cleanProd);
-      setCurrentUser(cleanProd.users[0]);
+      // With Supabase configured, never treat a locally generated admin as authenticated.
+      // The user must sign in and load their real organization profile from the cloud.
+      setCurrentUser(cloudConfigured ? null : cleanProd.users[0]);
       setSyncQueue([]);
-      showToast('success', 'محیط عملیاتی پاک ایجاد و فعال شد (بدون اختلاط با داده‌های دمو).');
+      showToast('success', cloudConfigured ? 'محیط عملیاتی فعال شد؛ برای ادامه با حساب مجاز سازمان وارد شوید.' : 'محیط عملیاتی محلی فعال شد (بدون اختلاط با داده‌های دمو).');
     },
     [showToast]
   );
