@@ -1109,6 +1109,17 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       created_at: now,
       updated_at: now,
     };
+    const sb = environment === 'production' ? getSupabaseClient() : null;
+    if (environment === 'production') {
+      if (!sb) throw new Error('اتصال Supabase برای ثبت تجهیزات عملیاتی تنظیم نشده است.');
+      if (!effectiveOnline) throw new Error('برای ثبت تجهیز در پایگاه داده مرکزی باید اتصال اینترنت برقرار باشد.');
+      const { error } = await sb.from('assets').insert({
+        ...newAsset,
+        created_by: user.id,
+        updated_by: user.id,
+      });
+      if (error) throw new Error(`ثبت تجهیز در پایگاه داده مرکزی ناموفق بود: ${error.message}`);
+    }
     const nextSnap: HseDatabaseSnapshot = {
       ...snapshot,
       assets: [newAsset, ...snapshot.assets],
@@ -1138,6 +1149,14 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         created_at: now,
         updated_at: now,
       });
+    }
+    const sb = environment === 'production' ? getSupabaseClient() : null;
+    if (environment === 'production' && added.length > 0) {
+      if (!sb) throw new Error('اتصال Supabase برای ورود گروهی تجهیزات تنظیم نشده است.');
+      if (!effectiveOnline) throw new Error('برای ورود گروهی تجهیزات باید اتصال اینترنت برقرار باشد.');
+      const rows = added.map((asset) => ({ ...asset, created_by: user.id, updated_by: user.id }));
+      const { error } = await sb.from('assets').insert(rows);
+      if (error) throw new Error(`ورود گروهی به پایگاه داده مرکزی ناموفق بود: ${error.message}`);
     }
     const nextSnap: HseDatabaseSnapshot = {
       ...snapshot,
@@ -1183,6 +1202,26 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       updated_at: now,
     };
 
+    const sb = environment === 'production' ? getSupabaseClient() : null;
+    if (environment === 'production') {
+      if (!sb) throw new Error('اتصال Supabase برای ثبت بازرسی عملیاتی تنظیم نشده است.');
+      if (!effectiveOnline) throw new Error('برای ثبت بازرسی در پایگاه داده مرکزی باید اتصال اینترنت برقرار باشد.');
+      const { error: updateError } = await sb.from('assets').update({
+        last_inspection_date: now,
+        next_inspection_date: input.nextDueDate,
+        status: nextAssetStatus,
+        maintenance_history: updatedAsset.maintenance_history,
+        updated_by: user.id,
+        updated_at: now,
+      }).eq('id', ast.id).eq('organization_id', snapshot.organization.id);
+      if (updateError) throw new Error(`به‌روزرسانی شناسنامه تجهیز ناموفق بود: ${updateError.message}`);
+      const { error: insertError } = await sb.from('asset_inspections').insert({
+        ...insp,
+        created_by: user.id,
+        updated_at: now,
+      });
+      if (insertError) throw new Error(`ثبت سابقه بازرسی ناموفق بود: ${insertError.message}`);
+    }
     const nextSnap: HseDatabaseSnapshot = {
       ...snapshot,
       assets: snapshot.assets.map((a) => (a.id === ast.id ? updatedAsset : a)),
