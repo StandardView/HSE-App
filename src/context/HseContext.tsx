@@ -387,33 +387,129 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     async (email: string, password: string) => {
       const sb = getSupabaseClient();
       if (sb) {
-        const { data, error } = await sb.auth.signInWithPassword({ email, password });
-        if (error || !data.user) {
-          throw new Error(error?.message || 'ایمیل یا رمز عبور نامعتبر است.');
+        const { data: authData, error: authError } = await sb.auth.signInWithPassword({ email, password });
+        if (authError || !authData.user) {
+          throw new Error(authError?.message || 'ایمیل یا رمز عبور نامعتبر است.');
         }
-        const matched = snapshot.users.find((u) => u.email.toLowerCase() === email.toLowerCase());
-        if (matched) {
-          setCurrentUser(matched);
-          await saveMeta('active_user_production', matched.id);
-        } else {
-          const fallbackProfile: UserProfile = {
-            id: data.user.id,
-            organization_id: snapshot.organization.id,
-            full_name: email.split('@')[0],
-            email,
-            role: 'employee',
-            department_id: snapshot.departments[0]?.id || '',
-            status: 'active',
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          };
-          setCurrentUser(fallbackProfile);
+
+        const { data: profile, error: profileError } = await sb
+          .from('profiles')
+          .select('*')
+          .eq('auth_user_id', authData.user.id)
+          .eq('status', 'active')
+          .maybeSingle();
+        if (profileError || !profile) {
+          await sb.auth.signOut();
+          throw new Error(profileError?.message || 'برای این حساب، پروفایل فعال در سازمان هتل آراز ثبت نشده است.');
         }
-        showToast('success', 'ورود به محیط عملیاتی با موفقیت انجام شد.');
+
+        const [orgResult, deptResult, locationResult, usersResult, assetsResult, assetInspectionsResult] =
+          await Promise.all([
+            sb.from('organizations').select('*').eq('id', profile.organization_id).single(),
+            sb.from('departments').select('*').eq('organization_id', profile.organization_id),
+            sb.from('locations').select('*').eq('organization_id', profile.organization_id),
+            sb.from('profiles').select('*').eq('organization_id', profile.organization_id),
+            sb.from('assets').select('*').eq('organization_id', profile.organization_id).order('created_at', { ascending: false }),
+            sb.from('asset_inspections').select('*').eq('organization_id', profile.organization_id).order('inspected_at', { ascending: false }),
+          ]);
+        const remoteError = orgResult.error || deptResult.error || locationResult.error ||
+          usersResult.error || assetsResult.error || assetInspectionsResult.error;
+        if (remoteError || !orgResult.data) {
+          await sb.auth.signOut();
+          throw new Error(remoteError?.message || 'دریافت اطلاعات سازمان از پایگاه داده مرکزی ناموفق بود.');
+        }
+
+        const remoteOrg = orgResult.data as any;
+        const remoteConfig = (remoteOrg.config || {}) as Record<string, unknown>;
+        const remoteUsers = (usersResult.data || []).map((u: any): UserProfile => ({
+          id: u.id,
+          organization_id: u.organization_id,
+          full_name: u.full_name,
+          email: u.email,
+          role: u.role,
+          department_id: u.department_id || '',
+          status: u.status,
+          created_at: u.created_at,
+          updated_at: u.updated_at,
+        }));
+        const activeProfile = remoteUsers.find((u) => u.id === profile.id);
+        if (!activeProfile) {
+          await sb.auth.signOut();
+          throw new Error('پروفایل کاربر در سازمان قابل بازیابی نیست.');
+        }
+        const remoteAssets: Asset[] = (assetsResult.data || []).map((a: any) => ({
+          id: a.id,
+          organization_id: a.organization_id,
+          asset_code: a.asset_code,
+          qr_token: a.qr_token,
+          name: a.name,
+          asset_type: a.asset_type,
+          location_id: a.location_id,
+          department_id: a.department_id,
+          manufacturer: a.manufacturer || '',
+          model: a.model || '',
+          serial_number: a.serial_number || '',
+          inspection_frequency: a.inspection_frequency,
+          last_inspection_date: a.last_inspection_date || '',
+          next_inspection_date: a.next_inspection_date,
+          status: a.status,
+          maintenance_history: Array.isArray(a.maintenance_history) ? a.maintenance_history : [],
+          created_at: a.created_at,
+          updated_at: a.updated_at,
+        }));
+        const remoteAssetInspections: AssetInspection[] = (assetInspectionsResult.data || []).map((i: any) => ({
+          id: i.id,
+          organization_id: i.organization_id,
+          asset_id: i.asset_id,
+          inspector_id: i.inspector_id || '',
+          inspected_at: i.inspected_at,
+          condition_result: i.condition_result,
+          notes: i.notes || '',
+          next_due_date: i.next_due_date,
+          created_at: i.created_at,
+        }));
+
+        const remoteSnapshot: HseDatabaseSnapshot = {
+          ...snapshot,
+          organization: {
+            id: remoteOrg.id,
+            slug: remoteOrg.slug,
+            name: remoteOrg.name,
+            is_demo: Boolean(remoteOrg.is_demo),
+            status: remoteOrg.status,
+            max_attachment_kb: Number(remoteConfig.max_attachment_kb || 5120),
+            storage_quota_mb: Number(remoteConfig.storage_quota_mb || 500),
+            db_quota_mb: Number(remoteConfig.db_quota_mb || 100),
+            created_at: remoteOrg.created_at,
+            updated_at: remoteOrg.updated_at,
+          },
+          departments: (deptResult.data || []).map((d: any) => ({
+            id: d.id, organization_id: d.organization_id, code: d.code, name: d.name,
+            manager_name: d.manager_name || '', status: d.status, created_at: d.created_at, updated_at: d.updated_at,
+          })),
+          locations: (locationResult.data || []).map((l: any) => ({
+            id: l.id, organization_id: l.organization_id, code: l.code, name: l.name,
+            floor_or_zone: l.floor_or_zone, category: l.category, is_active: l.is_active,
+            created_at: l.created_at, updated_at: l.updated_at,
+          })),
+          users: remoteUsers,
+          assets: remoteAssets,
+          assetInspections: remoteAssetInspections,
+        };
+
+        await saveSnapshotToIdb('production', remoteSnapshot);
+        await saveMeta('production_verified', true);
+        await saveMeta('active_env', 'production');
+        await saveMeta('active_user_production', activeProfile.id);
+        setProductionVerified(true);
+        setEnvironment('production');
+        setSnapshot(remoteSnapshot);
+        setSyncQueue(await loadSyncQueue(remoteSnapshot.organization.id));
+        setCurrentUser(activeProfile);
+        showToast('success', 'ورود موفق بود؛ اطلاعات تجهیزات از پایگاه داده مرکزی دریافت شد.');
         return;
       }
 
-      // Local verified production profile login (when Supabase remote is not connected yet)
       const localUser = snapshot.users.find(
         (u) => u.email.toLowerCase() === email.trim().toLowerCase() && u.status === 'active'
       );
