@@ -84,7 +84,7 @@ export const AssetsModule: React.FC = () => {
 
   // Auto-open asset when navigated via QR link (?asset=QR-ARAZ-001)
   useEffect(() => {
-    if (!selectedAssetQrTarget) return;
+    if (!selectedAssetQrTarget || !currentUser) return;
     const match = snapshot.assets.find(
       (a) =>
         a.qr_token.toLowerCase() === selectedAssetQrTarget.toLowerCase() ||
@@ -96,7 +96,7 @@ export const AssetsModule: React.FC = () => {
       showToast('warning', `تجهیزی با شناسه QR «${selectedAssetQrTarget}» در این سازمان یافت نشد.`);
     }
     setSelectedAssetQrTarget(null);
-  }, [selectedAssetQrTarget, snapshot.assets, setSelectedAssetQrTarget, showToast]);
+  }, [selectedAssetQrTarget, snapshot.assets, currentUser, setSelectedAssetQrTarget, showToast]);
 
   const activeAsset = useMemo(
     () => (selectedAsset ? snapshot.assets.find((a) => a.id === selectedAsset.id) || null : null),
@@ -570,7 +570,7 @@ export const AssetsModule: React.FC = () => {
                     {formatJalaliDate(activeAsset.last_inspection_date)}
                   </div>
                 </div>
-                <div className="p-2.5 rounded-lg bg-[#F8FAFC] dark:bg-slate-800/60 border border-[#EDF1F5] dark:border-slate-800">
+                <div className="print:hidden p-2.5 rounded-lg bg-[#F8FAFC] dark:bg-slate-800/60 border border-[#EDF1F5] dark:border-slate-800">
                   <span className="text-[#64748B]">سررسید بعدی:</span>
                   <div className="font-mono font-semibold text-[#2563EB] mt-0.5">
                     {formatJalaliDate(activeAsset.next_inspection_date)}
