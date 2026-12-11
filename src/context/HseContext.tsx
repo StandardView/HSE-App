@@ -705,6 +705,7 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const sb = getSupabaseClient();
     let syncedCount = 0;
     let failedCount = 0;
+    const successfullySyncedOperations = new Set<string>();
 
     for (const op of pending) {
       try {
@@ -744,6 +745,7 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
 
         await updateSyncOperation({ ...op, status: 'synced', error_message: undefined });
+        successfullySyncedOperations.add(`${op.entity_type}:${op.entity_id}`);
         syncedCount++;
       } catch (err) {
         await updateSyncOperation({
@@ -755,11 +757,23 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
 
-    // Mark sync_state = synced on local snapshot records
+    // Update only records whose queue operation completed successfully.
+    // Production operations without a remote handler remain sync_failed and must
+    // never be presented as synchronized.
     const nextSnap: HseDatabaseSnapshot = {
       ...snapshot,
-      inspections: snapshot.inspections.map((i) => (i.sync_state === 'pending_sync' ? { ...i, sync_state: 'synced' } : i)),
-      findings: snapshot.findings.map((f) => (f.sync_state === 'pending_sync' ? { ...f, sync_state: 'synced' } : f)),
+      inspections: snapshot.inspections.map((i) =>
+        i.sync_state === 'pending_sync' && successfullySyncedOperations.has(`inspection:${i.id}`)
+          ? { ...i, sync_state: 'synced' }
+          : i
+      ),
+      findings: snapshot.findings.map((f) =>
+        f.sync_state === 'pending_sync' &&
+        (successfullySyncedOperations.has(`finding:${f.id}`) ||
+          (f.inspection_id !== null && successfullySyncedOperations.has(`inspection:${f.inspection_id}`)))
+          ? { ...f, sync_state: 'synced' }
+          : f
+      ),
       auditEvents: appendAudit(
         snapshot,
         'همگام‌سازی صف آفلاین',
