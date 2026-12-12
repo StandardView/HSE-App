@@ -33,7 +33,7 @@ export function canVerifyAndCloseFinding(role: UserRole, isOnline: boolean): boo
 
 export function canApprovePermit(role: UserRole, isOnline: boolean): boolean {
   // Rule: Only authorized HSE staff can approve permits, and NEVER offline
-  return (role === 'hse_manager' || role === 'hse_officer') && isOnline;
+  return (role === 'super_admin' || role === 'hse_manager' || role === 'hse_officer') && isOnline;
 }
 
 export function canManageSystemAdmin(role: UserRole): boolean {
