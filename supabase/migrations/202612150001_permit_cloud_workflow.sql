@@ -14,8 +14,18 @@ AS $$
   );
 $$;
 
--- Prevent clients from bypassing the transition workflow with a direct table UPDATE.
+-- Bind permit creation to the authenticated profile and block direct client UPDATEs.
+DROP POLICY IF EXISTS permits_insert ON public.permits;
+CREATE POLICY permits_insert ON public.permits FOR INSERT TO authenticated
+  WITH CHECK (
+    organization_id = public.current_org_id()
+    AND status IN ('draft', 'submitted')
+    AND created_by = (public.current_profile()).id
+    AND supervisor_id = (public.current_profile()).id
+  );
+
 DROP POLICY IF EXISTS permits_update ON public.permits;
+REVOKE UPDATE ON TABLE public.permits FROM authenticated;
 
 CREATE OR REPLACE FUNCTION public.transition_permit_status(
   p_permit_id UUID,
