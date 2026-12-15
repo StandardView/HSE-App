@@ -247,6 +247,7 @@ function mapPermitRow(row: any): PermitToWork {
     closed_at: row.closed_at || null,
     closure_notes: row.closure_notes || '',
     status: row.status,
+    sync_state: 'synced',
     created_by: row.created_by || '',
     created_at: row.created_at,
     updated_at: row.updated_at,
