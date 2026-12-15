@@ -111,14 +111,14 @@ export async function loadCloudOperationalData(
     notificationsRows,
     auditRows,
   ] = await Promise.all([
-    fetchAllRows(() => sb.from('inspection_templates').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false })),
-    fetchAllRows(() => sb.from('inspection_items').select('*').eq('organization_id', organizationId).order('sort_order', { ascending: true })),
-    fetchAllRows(() => sb.from('inspections').select('*').eq('organization_id', organizationId).order('scheduled_date', { ascending: false })),
+    fetchAllRows(() => sb.from('inspection_templates').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false }).order('id', { ascending: true })),
+    fetchAllRows(() => sb.from('inspection_items').select('*').eq('organization_id', organizationId).order('sort_order', { ascending: true }).order('id', { ascending: true })),
+    fetchAllRows(() => sb.from('inspections').select('*').eq('organization_id', organizationId).order('scheduled_date', { ascending: false }).order('id', { ascending: true })),
     fetchAllRows(() => sb.from('inspection_responses').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false })),
     fetchAllRows(() => sb.from('findings').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false })),
     fetchAllRows(() => sb.from('corrective_actions').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false })),
     fetchAllRows(() => sb.from('risk_assessments').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false })),
-    fetchAllRows(() => sb.from('incidents').select('*').eq('organization_id', organizationId).order('occurred_at', { ascending: false })),
+    fetchAllRows(() => sb.from('incidents').select('*').eq('organization_id', organizationId).order('occurred_at', { ascending: false }).order('id', { ascending: true })),
     fetchAllRows(() => sb.from('notifications').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false })),
     ['super_admin', 'hse_manager', 'hse_officer'].includes(role)
       ? fetchAllRows(() => sb.from('audit_events').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false }), 500)
