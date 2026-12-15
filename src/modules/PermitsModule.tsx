@@ -19,6 +19,8 @@ import {
   PERMIT_TYPE_LABELS,
 } from '../services/permissions';
 import { formatJalaliDate, toPersianDigits } from '../utils/jalali';
+import { JalaliDateTimePicker } from '../components/ui/JalaliDateTimePicker';
+import { toLocalDateTimeInput, validatePermitDateRange } from '../utils/permitDateTime';
 import { exportToCsv } from '../utils/exportUtils';
 import { PageHeader } from '../components/ui/PageHeader';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -63,11 +65,11 @@ export const PermitsModule: React.FC = () => {
   const [desc, setDesc] = useState('');
   const [locId, setLocId] = useState(snapshot.locations[0]?.id || '');
   const [deptId, setDeptId] = useState(snapshot.departments[1]?.id || snapshot.departments[0]?.id || '');
-  const [startTime, setStartTime] = useState(() => new Date().toISOString().slice(0, 16));
+  const [startTime, setStartTime] = useState(() => toLocalDateTimeInput(new Date()));
   const [endTime, setEndTime] = useState(() => {
     const d = new Date();
     d.setHours(d.getHours() + 8);
-    return d.toISOString().slice(0, 16);
+    return toLocalDateTimeInput(d);
   });
   const [hazardsText, setHazardsText] = useState('جرقه و حریق\nبرق‌گرفتگی');
   const [precautionsText, setPrecautionsText] = useState('استقرار کپسول اطفای حریق\nقطع انرژی و LOTO');
@@ -118,7 +120,7 @@ export const PermitsModule: React.FC = () => {
   const toDateTimeLocal = (value: string): string => {
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return '';
-    return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+    return toLocalDateTimeInput(date);
   };
 
   const openEditPermit = (permit: PermitToWork) => {
@@ -142,7 +144,7 @@ export const PermitsModule: React.FC = () => {
     try {
       await updatePermit(editingPermitId, editingExpectedUpdatedAt, {
         permitType: pType, workDescription: desc, locationId: locId, departmentId: deptId,
-        startTime: new Date(startTime).toISOString(), endTime: new Date(endTime).toISOString(),
+        ...validatePermitDateRange(startTime, endTime),
         hazards: hazardsText.split('\n').map((x) => x.trim()).filter(Boolean),
         precautions: precautionsText.split('\n').map((x) => x.trim()).filter(Boolean),
         ppeRequired: ppeText.split('\n').map((x) => x.trim()).filter(Boolean),
@@ -180,8 +182,7 @@ export const PermitsModule: React.FC = () => {
         workDescription: desc,
         locationId: locId,
         departmentId: deptId,
-        startTime: new Date(startTime).toISOString(),
-        endTime: new Date(endTime).toISOString(),
+        ...validatePermitDateRange(startTime, endTime),
         hazards: hazardsText.split('\n').map((x) => x.trim()).filter(Boolean),
         precautions: precautionsText.split('\n').map((x) => x.trim()).filter(Boolean),
         ppeRequired: ppeText.split('\n').map((x) => x.trim()).filter(Boolean),
@@ -595,9 +596,9 @@ export const PermitsModule: React.FC = () => {
                 {snapshot.departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
               </select>
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              <div><label className={UI_LABEL_CLASS}>زمان شروع</label><input type="datetime-local" required value={startTime} onChange={(e) => setStartTime(e.target.value)} className={UI_INPUT_CLASS} /></div>
-              <div><label className={UI_LABEL_CLASS}>زمان پایان</label><input type="datetime-local" required value={endTime} onChange={(e) => setEndTime(e.target.value)} className={UI_INPUT_CLASS} /></div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <JalaliDateTimePicker label="زمان شروع" value={startTime} onChange={setStartTime} />
+              <JalaliDateTimePicker label="زمان پایان" value={endTime} onChange={setEndTime} />
             </div>
           </div>
           <div><label className={UI_LABEL_CLASS}>شرح دقیق عملیات *</label><input required value={desc} onChange={(e) => setDesc(e.target.value)} className={UI_INPUT_CLASS} /></div>
@@ -666,25 +667,9 @@ export const PermitsModule: React.FC = () => {
                 ))}
               </select>
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className={UI_LABEL_CLASS}>زمان شروع</label>
-                <input
-                  type="datetime-local"
-                  value={startTime}
-                  onChange={(e) => setStartTime(e.target.value)}
-                  className={`${UI_INPUT_CLASS} text-[11px] px-2`}
-                />
-              </div>
-              <div>
-                <label className={UI_LABEL_CLASS}>زمان پایان</label>
-                <input
-                  type="datetime-local"
-                  value={endTime}
-                  onChange={(e) => setEndTime(e.target.value)}
-                  className={`${UI_INPUT_CLASS} text-[11px] px-2`}
-                />
-              </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <JalaliDateTimePicker label="زمان شروع" value={startTime} onChange={setStartTime} />
+              <JalaliDateTimePicker label="زمان پایان" value={endTime} onChange={setEndTime} />
             </div>
           </div>
 
