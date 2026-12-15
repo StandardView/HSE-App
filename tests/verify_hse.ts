@@ -3,6 +3,8 @@ import QRCode from 'qrcode';
 import { buildDemoDataset, createEmptyProductionOrganization, DEMO_ORG_ID } from '../src/services/demoSeed.ts';
 import {
   canApprovePermit,
+  canEditPermit,
+  canReturnPermitForRevision,
   canTransitionPermitStatus,
   canCreateInspection,
   canManageSystemAdmin,
@@ -67,6 +69,15 @@ async function runTests() {
   assert.equal(canApprovePermit('hse_officer', false), false, 'Must block permit approval offline');
   assert.equal(canApprovePermit('super_admin', false), false, 'Super admin approval must also be blocked offline');
   assert.equal(canApprovePermit('employee', true), false);
+  assert.equal(canEditPermit('draft', 'employee', true), true);
+  assert.equal(canEditPermit('draft', 'employee', false), false);
+  assert.equal(canEditPermit('submitted', 'hse_officer', false), true);
+  assert.equal(canEditPermit('under_review', 'hse_manager', false), true);
+  assert.equal(canEditPermit('approved', 'hse_manager', false), false);
+  assert.equal(canReturnPermitForRevision('submitted', 'hse_officer'), true);
+  assert.equal(canReturnPermitForRevision('under_review', 'hse_manager'), true);
+  assert.equal(canReturnPermitForRevision('approved', 'hse_manager'), false);
+  assert.equal(canReturnPermitForRevision('submitted', 'employee'), false);
   assert.equal(canTransitionPermitStatus('draft', 'submitted', 'employee', true, true), true);
   assert.equal(canTransitionPermitStatus('draft', 'submitted', 'employee', true, false), false);
   assert.equal(canTransitionPermitStatus('submitted', 'under_review', 'hse_officer', true, false), true);
