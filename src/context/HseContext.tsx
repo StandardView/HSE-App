@@ -39,6 +39,7 @@ import {
 } from '../services/indexedDb';
 import {
   canApprovePermit,
+  canTransitionPermitStatus,
   canCreateInspection,
   canManageAssetsAndRisks,
   canManageLocationsAndDepts,
@@ -224,6 +225,32 @@ function makeUuid(): string {
     const r = (Math.random() * 16) | 0;
     return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
   });
+}
+
+function mapPermitRow(row: any): PermitToWork {
+  return {
+    id: row.id,
+    organization_id: row.organization_id,
+    code: row.code,
+    permit_type: row.permit_type,
+    work_description: row.work_description,
+    location_id: row.location_id,
+    department_id: row.department_id,
+    supervisor_id: row.supervisor_id || '',
+    start_time: row.start_time,
+    end_time: row.end_time,
+    hazards: Array.isArray(row.hazards) ? row.hazards : [],
+    precautions: Array.isArray(row.precautions) ? row.precautions : [],
+    ppe_required: Array.isArray(row.ppe_required) ? row.ppe_required : [],
+    approved_by: row.approved_by || null,
+    approved_at: row.approved_at || null,
+    closed_at: row.closed_at || null,
+    closure_notes: row.closure_notes || '',
+    status: row.status,
+    created_by: row.created_by || '',
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
 }
 
 export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -414,7 +441,7 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         throw new Error(profileError?.message || 'برای این حساب، پروفایل فعال در سازمان هتل آراز ثبت نشده است.');
       }
 
-      const [orgResult, deptResult, locationResult, usersResult, assetsResult, assetInspectionsResult] =
+      const [orgResult, deptResult, locationResult, usersResult, assetsResult, assetInspectionsResult, permitsResult] =
         await Promise.all([
           sb.from('organizations').select('*').eq('id', profile.organization_id).single(),
           sb.from('departments').select('*').eq('organization_id', profile.organization_id),
@@ -422,9 +449,10 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           sb.from('profiles').select('*').eq('organization_id', profile.organization_id),
           sb.from('assets').select('*').eq('organization_id', profile.organization_id).order('created_at', { ascending: false }),
           sb.from('asset_inspections').select('*').eq('organization_id', profile.organization_id).order('inspected_at', { ascending: false }),
+          sb.from('permits').select('*').eq('organization_id', profile.organization_id).order('created_at', { ascending: false }),
         ]);
       const remoteError = orgResult.error || deptResult.error || locationResult.error ||
-        usersResult.error || assetsResult.error || assetInspectionsResult.error;
+        usersResult.error || assetsResult.error || assetInspectionsResult.error || permitsResult.error;
       if (remoteError || !orgResult.data) {
         await sb.auth.signOut();
         throw new Error(remoteError?.message || 'دریافت اطلاعات سازمان از پایگاه داده مرکزی ناموفق بود.');
@@ -479,6 +507,7 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         next_due_date: i.next_due_date,
         created_at: i.created_at,
       }));
+      const remotePermits: PermitToWork[] = (permitsResult.data || []).map(mapPermitRow);
 
       const remoteSnapshot: HseDatabaseSnapshot = {
         ...snapshot,
@@ -506,6 +535,7 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         users: remoteUsers,
         assets: remoteAssets,
         assetInspections: remoteAssetInspections,
+        permits: remotePermits,
       };
 
       await saveSnapshotToIdb('production', remoteSnapshot);
@@ -1394,8 +1424,15 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Module F: Permit to Work
   const createPermit: HseContextValue['createPermit'] = async (input) => {
     const user = requireUser();
+    if (!input.workDescription.trim()) throw new Error('شرح عملیات الزامی است.');
     if (new Date(input.endTime).getTime() <= new Date(input.startTime).getTime()) {
       throw new Error('زمان پایان مجوز کار باید بعد از زمان شروع باشد.');
+    }
+    if (!snapshot.locations.some((location) => location.id === input.locationId && location.organization_id === snapshot.organization.id)) {
+      throw new Error('موقعیت انتخاب‌شده معتبر نیست.');
+    }
+    if (!snapshot.departments.some((department) => department.id === input.departmentId && department.organization_id === snapshot.organization.id)) {
+      throw new Error('واحد انتخاب‌شده معتبر نیست.');
     }
     const now = new Date().toISOString();
     const id = makeUuid();
@@ -1424,46 +1461,64 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       updated_at: now,
     };
 
+    let savedPermit = permit;
+    if (environment === 'production') {
+      const sb = getSupabaseClient();
+      if (!sb) throw new Error('اتصال Supabase برای ثبت مجوز عملیاتی تنظیم نشده است.');
+      if (!effectiveOnline) throw new Error('ثبت مجوز عملیاتی در حالت آفلاین مجاز نیست.');
+      const { data, error } = await sb.from('permits').insert({
+        ...permit,
+        created_by: user.id,
+        updated_by: user.id,
+      }).select('*').single();
+      if (error || !data) throw new Error(`ثبت مجوز در پایگاه داده مرکزی ناموفق بود: ${error?.message || 'پاسخ خالی از سرور'}`);
+      savedPermit = mapPermitRow(data);
+    }
+
     const nextSnap: HseDatabaseSnapshot = {
       ...snapshot,
-      permits: [permit, ...snapshot.permits],
-      auditEvents: appendAudit(snapshot, 'ثبت درخواست مجوز کار', 'permit', id, `${code} (${permit.status})`),
+      permits: [savedPermit, ...snapshot.permits.filter((p) => p.id !== savedPermit.id)],
+      auditEvents: appendAudit(snapshot, 'ثبت درخواست مجوز کار', 'permit', savedPermit.id, `${savedPermit.code} (${savedPermit.status})`),
     };
     await persistSnapshot(nextSnap);
-    showToast('success', `مجوز کار ${code} ثبت شد.`);
-    return permit;
+    showToast('success', `مجوز کار ${savedPermit.code} ثبت شد.`);
+    return savedPermit;
   };
 
   const transitionPermitStatus: HseContextValue['transitionPermitStatus'] = async (permitId, nextStatus, closureNotes) => {
     const user = requireUser();
     const permit = snapshot.permits.find((p) => p.id === permitId);
-    if (!permit) throw new Error('مجوز کار یافت نشد.');
-
-    // Strict rule: Do not allow final permit approval while offline, and only authorized HSE users can approve/activate/reject
-    if (['approved', 'active', 'rejected', 'suspended'].includes(nextStatus)) {
-      if (!effectiveOnline) {
-        throw new Error('تایید نهایی یا فعال‌سازی مجوز کار در حالت آفلاین اکیداً ممنوع است.');
-      }
-      if (!canApprovePermit(user.role, effectiveOnline)) {
-        throw new Error('فقط مدیر یا کارشناس HSE مجاز به تایید یا رد مجوز کار است.');
-      }
+    if (!permit || permit.organization_id !== snapshot.organization.id) throw new Error('مجوز کار در سازمان جاری یافت نشد.');
+    const isOwner = permit.created_by === user.id || permit.supervisor_id === user.id;
+    if (!canTransitionPermitStatus(permit.status, nextStatus, user.role, effectiveOnline, isOwner)) {
+      throw new Error('این تغییر وضعیت با نقش کاربر، وضعیت فعلی مجوز یا شرایط اتصال مجاز نیست.');
     }
 
-    // Never allow expired permit to become active
-    if (nextStatus === 'active' && new Date(permit.end_time).getTime() < Date.now()) {
-      throw new Error('مجوز کار منقضی‌شده نمی‌تواند فعال شود.');
+    let updated: PermitToWork;
+    if (environment === 'production') {
+      const sb = getSupabaseClient();
+      if (!sb) throw new Error('اتصال Supabase برای تغییر وضعیت مجوز عملیاتی تنظیم نشده است.');
+      if (!effectiveOnline) throw new Error('تغییر وضعیت مجوز عملیاتی در حالت آفلاین مجاز نیست.');
+      const { data, error } = await sb.rpc('transition_permit_status', {
+        p_permit_id: permitId,
+        p_next_status: nextStatus,
+        p_closure_notes: closureNotes ?? null,
+      });
+      if (error || !data) throw new Error(`ثبت تغییر وضعیت در پایگاه داده مرکزی ناموفق بود: ${error?.message || 'پاسخ خالی از سرور'}`);
+      const row = Array.isArray(data) ? data[0] : data;
+      updated = mapPermitRow(row);
+    } else {
+      const now = new Date().toISOString();
+      updated = {
+        ...permit,
+        status: nextStatus,
+        approved_by: nextStatus === 'approved' ? user.id : permit.approved_by,
+        approved_at: nextStatus === 'approved' ? now : permit.approved_at,
+        closed_at: nextStatus === 'completed' ? now : permit.closed_at,
+        closure_notes: closureNotes ?? permit.closure_notes,
+        updated_at: now,
+      };
     }
-
-    const now = new Date().toISOString();
-    const updated: PermitToWork = {
-      ...permit,
-      status: nextStatus,
-      approved_by: nextStatus === 'approved' || nextStatus === 'active' ? user.id : permit.approved_by,
-      approved_at: nextStatus === 'approved' ? now : permit.approved_at,
-      closed_at: nextStatus === 'completed' ? now : permit.closed_at,
-      closure_notes: closureNotes ?? permit.closure_notes,
-      updated_at: now,
-    };
 
     const nextSnap: HseDatabaseSnapshot = {
       ...snapshot,
