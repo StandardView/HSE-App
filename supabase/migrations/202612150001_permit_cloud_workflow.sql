@@ -79,7 +79,8 @@ BEGIN
   END IF;
 
   v_is_hse := v_profile.role IN ('super_admin', 'hse_manager', 'hse_officer');
-  v_is_owner := v_permit.created_by = v_profile.id OR v_permit.supervisor_id = v_profile.id;
+  v_is_owner := COALESCE(v_permit.created_by = v_profile.id, FALSE)
+    OR COALESCE(v_permit.supervisor_id = v_profile.id, FALSE);
 
   IF v_permit.status = 'draft' AND p_next_status = 'submitted' THEN
     v_allowed := v_is_owner OR v_is_hse;
@@ -99,7 +100,7 @@ BEGIN
     v_allowed := v_is_owner OR v_is_hse;
   END IF;
 
-  IF NOT v_allowed THEN
+  IF v_allowed IS DISTINCT FROM TRUE THEN
     RAISE EXCEPTION 'Permit transition % -> % is not allowed for this user.',
       v_permit.status, p_next_status
       USING ERRCODE = '42501';
