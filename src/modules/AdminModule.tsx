@@ -179,6 +179,14 @@ export const AdminModule: React.FC = () => {
     }
   };
 
+  const handleUpdateUser = async (id: string, role: UserRole, status: 'active' | 'inactive' | 'suspended') => {
+    try {
+      await updateUserRoleOrStatus(id, role, status);
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'به‌روزرسانی دسترسی کاربر ناموفق بود.');
+    }
+  };
+
   const handleSaveSupabase = (e: React.FormEvent) => {
     e.preventDefault();
     try {
@@ -541,7 +549,7 @@ export const AdminModule: React.FC = () => {
                         {isAdmin ? (
                           <select
                             value={u.role}
-                            onChange={(e) => updateUserRoleOrStatus(u.id, e.target.value as UserRole, u.status)}
+                            onChange={(e) => void handleUpdateUser(u.id, e.target.value as UserRole, u.status)}
                             className="rounded-lg border border-slate-300 dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800 px-2.5 py-1.5 text-xs text-[#172033] dark:text-slate-100"
                           >
                             {Object.entries(ROLE_LABELS).map(([k, v]) => (
@@ -557,7 +565,7 @@ export const AdminModule: React.FC = () => {
                           <button
                             type="button"
                             onClick={() =>
-                              updateUserRoleOrStatus(u.id, u.role, u.status === 'active' ? 'inactive' : 'active')
+                              handleUpdateUser(u.id, u.role, u.status === 'active' ? 'inactive' : 'active')
                             }
                             className={`px-2.5 py-1 rounded-lg border text-xs font-medium cursor-pointer ${
                               u.status === 'active'
@@ -633,6 +641,11 @@ export const AdminModule: React.FC = () => {
                 <div className="text-sm font-semibold text-[#172033] dark:text-slate-100">
                   ایجاد کاربر سازمانی جدید
                 </div>
+                {environment === 'production' && (
+                  <p className="text-xs text-[#64748B] dark:text-slate-400 leading-6">
+                    در محیط عملیاتی، حساب کاربری در Supabase Auth ساخته می‌شود و دعوت‌نامه ورود به ایمیل فرد ارسال خواهد شد. ارسال ایمیل به تنظیم بودن SMTP در Supabase وابسته است.
+                  </p>
+                )}
                 <div>
                   <label className={UI_LABEL_CLASS}>نام و نام خانوادگی</label>
                   <input
