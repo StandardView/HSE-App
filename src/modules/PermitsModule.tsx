@@ -44,7 +44,7 @@ import {
 const PAGE_SIZE = 15;
 
 export const PermitsModule: React.FC = () => {
-  const { snapshot, currentUser, effectiveOnline, createPermit, transitionPermitStatus, showToast } = useHse();
+  const { snapshot, currentUser, effectiveOnline, createPermit, transitionPermitStatus, syncLocalPermitToCloud, showToast } = useHse();
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -99,7 +99,7 @@ export const PermitsModule: React.FC = () => {
   );
 
   const canTransition = (nextStatus: PermitStatus): boolean => {
-    if (!activePermit || !currentUser) return false;
+    if (!activePermit || !currentUser || (!snapshot.organization.is_demo && activePermit.sync_state !== 'synced')) return false;
     const isOwner = activePermit.created_by === currentUser.id || activePermit.supervisor_id === currentUser.id;
     return canTransitionPermitStatus(activePermit.status, nextStatus, currentUser.role, effectiveOnline, isOwner);
   };
@@ -138,6 +138,15 @@ export const PermitsModule: React.FC = () => {
       setClosureNote('');
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : 'خطا در تغییر وضعیت مجوز');
+    }
+  };
+
+  const handleSyncLocalPermit = async () => {
+    if (!activePermit) return;
+    try {
+      await syncLocalPermitToCloud(activePermit.id);
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'خطا در انتقال مجوز به سرور');
     }
   };
 
@@ -404,6 +413,14 @@ export const PermitsModule: React.FC = () => {
               </div>
             </div>
 
+            {activePermit.sync_state === 'pending_sync' && (
+              <div className="rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 p-3 flex flex-wrap items-center justify-between gap-3">
+                <span className="text-amber-800 dark:text-amber-300">این مجوز از نسخه قبلی مرورگر بازیابی شده و هنوز در Supabase ثبت نشده است.</span>
+                <button type="button" disabled={!effectiveOnline} onClick={handleSyncLocalPermit} className={UI_BTN_PRIMARY}>
+                  انتقال مجوز به سرور
+                </button>
+              </div>
+            )}
             <div className="p-4 rounded-xl bg-[#F8FAFC] dark:bg-slate-800/50 border border-[#E2E8F0] dark:border-slate-800 space-y-3">
               <div className="font-semibold text-[#172033] dark:text-slate-100">
                 گردش کار و تغییر وضعیت مجوز
