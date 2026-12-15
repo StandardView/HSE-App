@@ -338,12 +338,12 @@ CREATE INDEX IF NOT EXISTS idx_audit_events_org_created ON public.audit_events(o
 
 -- Updated_at Trigger
 CREATE OR REPLACE FUNCTION public.set_updated_at()
-RETURNS TRIGGER LANGUAGE plpgsql AS $$
+RETURNS TRIGGER LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $trigger$
 BEGIN
   NEW.updated_at = now();
   RETURN NEW;
 END;
-$$;
+$trigger$;
 
 DO $$
 DECLARE

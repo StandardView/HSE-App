@@ -47,7 +47,7 @@ import {
   canVerifyAndCloseFinding,
 } from '../services/permissions';
 import { getSupabaseClient } from '../services/supabaseClient';
-import { loadCloudOperationalData, signedEvidenceUrl, uploadEvidence, writeCloudAuditEvent } from '../services/hseCloud';
+import { loadCloudOperationalData, removeEvidencePaths, signedEvidenceUrl, uploadEvidence, writeCloudAuditEvent } from '../services/hseCloud';
 import { mergeCloudAndLocal } from '../services/cloudMerge';
 import { useOnlineStatus } from '../hooks/usePWAInstall';
 
@@ -871,39 +871,57 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (environment === 'production') {
       const sb = getSupabaseClient();
       if (!sb) throw new Error('اتصال Supabase برای ثبت بازرسی عملیاتی در دسترس نیست.');
-      const findingRows = await Promise.all(newFindings.map(async (finding) => {
-        const photoPath = await uploadEvidence(sb, snapshot.organization.id, 'finding', finding.id, finding.photo_data_url);
-        return {
-          id: finding.id, organization_id: finding.organization_id, code: finding.code, category: finding.category,
-          title: finding.title, description: finding.description, location_id: finding.location_id,
-          department_id: finding.department_id, risk_level: finding.risk_level, inspection_id: finding.inspection_id,
-          responsible_id: finding.responsible_id || null, due_date: finding.due_date, status: finding.status,
-          verified_by: finding.verified_by, verified_at: finding.verified_at, status_history: finding.status_history,
-          photo_path: photoPath, client_op_id: finding.client_op_id, created_by: user.id, updated_by: user.id,
-          created_at: finding.created_at, updated_at: finding.updated_at,
+      const uploadedEvidencePaths: string[] = [];
+      let findingRows: any[] = [];
+      let responseRows: any[] = [];
+      try {
+        const findingUploadResults = await Promise.allSettled(newFindings.map(async (finding) => {
+          const photoPath = await uploadEvidence(sb, snapshot.organization.id, 'finding', finding.id, finding.photo_data_url);
+          if (photoPath) uploadedEvidencePaths.push(photoPath);
+          return {
+            id: finding.id, organization_id: finding.organization_id, code: finding.code, category: finding.category,
+            title: finding.title, description: finding.description, location_id: finding.location_id,
+            department_id: finding.department_id, risk_level: finding.risk_level, inspection_id: finding.inspection_id,
+            responsible_id: finding.responsible_id || null, due_date: finding.due_date, status: finding.status,
+            verified_by: finding.verified_by, verified_at: finding.verified_at, status_history: finding.status_history,
+            photo_path: photoPath, client_op_id: finding.client_op_id, created_by: user.id, updated_by: user.id,
+            created_at: finding.created_at, updated_at: finding.updated_at,
+          };
+        }));
+        const findingUploadFailure = findingUploadResults.find((result) => result.status === 'rejected');
+        if (findingUploadFailure?.status === 'rejected') throw findingUploadFailure.reason;
+        findingRows = findingUploadResults.map((result) => result.status === 'fulfilled' ? result.value : null);
+        const responseUploadResults = await Promise.allSettled(newResponses.map(async (response) => {
+          const photoPath = await uploadEvidence(sb, snapshot.organization.id, 'inspection-response', response.id, response.photo_data_url);
+          if (photoPath) uploadedEvidencePaths.push(photoPath);
+          return {
+            id: response.id, organization_id: response.organization_id, inspection_id: response.inspection_id,
+            item_id: response.item_id || null, question: response.question, result: response.result,
+            comment: response.comment || null, photo_path: photoPath, linked_finding_id: response.linked_finding_id || null,
+            created_by: user.id, created_at: response.created_at, updated_at: response.updated_at,
+          };
+        }));
+        const responseUploadFailure = responseUploadResults.find((result) => result.status === 'rejected');
+        if (responseUploadFailure?.status === 'rejected') throw responseUploadFailure.reason;
+        responseRows = responseUploadResults.map((result) => result.status === 'fulfilled' ? result.value : null);
+        const inspectionRow = {
+          id: newInsp.id, organization_id: newInsp.organization_id, code: newInsp.code,
+          template_id: newInsp.template_id || null, title: newInsp.title, schedule_type: newInsp.schedule_type,
+          department_id: newInsp.department_id, location_id: newInsp.location_id, inspector_id: user.id,
+          scheduled_date: newInsp.scheduled_date, completed_date: newInsp.completed_date,
+          status: newInsp.status, notes: newInsp.notes || null, client_op_id: opId,
+          created_by: user.id, updated_by: user.id, created_at: now, updated_at: now,
         };
-      }));
-      const responseRows = await Promise.all(newResponses.map(async (response) => {
-        const photoPath = await uploadEvidence(sb, snapshot.organization.id, 'inspection-response', response.id, response.photo_data_url);
-        return {
-          id: response.id, organization_id: response.organization_id, inspection_id: response.inspection_id,
-          item_id: response.item_id || null, question: response.question, result: response.result,
-          comment: response.comment || null, photo_path: photoPath, linked_finding_id: response.linked_finding_id || null,
-          created_by: user.id, created_at: response.created_at, updated_at: response.updated_at,
-        };
-      }));
-      const inspectionRow = {
-        id: newInsp.id, organization_id: newInsp.organization_id, code: newInsp.code,
-        template_id: newInsp.template_id || null, title: newInsp.title, schedule_type: newInsp.schedule_type,
-        department_id: newInsp.department_id, location_id: newInsp.location_id, inspector_id: user.id,
-        scheduled_date: newInsp.scheduled_date, completed_date: newInsp.completed_date,
-        status: newInsp.status, notes: newInsp.notes || null, client_op_id: opId,
-        created_by: user.id, updated_by: user.id, created_at: now, updated_at: now,
-      };
-      const { error } = await sb.rpc('create_inspection_bundle', {
-        p_inspection: inspectionRow, p_responses: responseRows, p_findings: findingRows,
-      });
-      if (error) throw new Error(`ثبت اتمیک بازرسی در پایگاه داده مرکزی ناموفق بود: ${error.message}. بررسی کنید Migration مرحله دوم اجرا شده باشد.`);
+        const { error } = await sb.rpc('create_inspection_bundle', {
+          p_inspection: inspectionRow, p_responses: responseRows, p_findings: findingRows,
+        });
+        if (error) throw new Error(`ثبت اتمیک بازرسی در پایگاه داده مرکزی ناموفق بود: ${error.message}. بررسی کنید Migration مرحله دوم اجرا شده باشد.`);
+      } catch (error) {
+        await removeEvidencePaths(sb, uploadedEvidencePaths).catch((cleanupError) =>
+          showToast('warning', cleanupError instanceof Error ? cleanupError.message : 'پاک‌سازی تصاویر ناموفق بود.')
+        );
+        throw error;
+      }
 
       savedFindings = await Promise.all(newFindings.map(async (finding, index) => ({
         ...finding, photo_data_url: await signedEvidenceUrl(sb, findingRows[index].photo_path),
@@ -964,7 +982,12 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         verified_by: null, verified_at: null, status_history: newF.status_history, photo_path: photoPath,
         client_op_id: opId, created_by: user.id, updated_by: user.id, created_at: now, updated_at: now,
       });
-      if (error) throw new Error(`ثبت یافته در پایگاه داده مرکزی ناموفق بود: ${error.message}`);
+      if (error) {
+        await removeEvidencePaths(sb, [photoPath]).catch((cleanupError) =>
+          showToast('warning', cleanupError instanceof Error ? cleanupError.message : 'پاک‌سازی تصویر ناموفق بود.')
+        );
+        throw new Error(`ثبت یافته در پایگاه داده مرکزی ناموفق بود: ${error.message}`);
+      }
       newF = { ...newF, photo_data_url: await signedEvidenceUrl(sb, photoPath), photo_size_kb: undefined, sync_state: 'synced' };
       await writeCloudAuditEvent(sb, user, snapshot.organization.id, 'ثبت یافته ایمنی جدید', 'finding', id, `${code}: ${newF.title}`)
         .catch(() => showToast('warning', 'یافته ذخیره شد، اما ثبت رویداد ممیزی ناموفق بود.'));
@@ -1314,21 +1337,14 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (environment === 'production') {
       if (!sb) throw new Error('اتصال Supabase برای ثبت بازرسی عملیاتی تنظیم نشده است.');
       if (!effectiveOnline) throw new Error('برای ثبت بازرسی در پایگاه داده مرکزی باید اتصال اینترنت برقرار باشد.');
-      const { error: updateError } = await sb.from('assets').update({
-        last_inspection_date: now,
-        next_inspection_date: input.nextDueDate,
-        status: nextAssetStatus,
-        maintenance_history: updatedAsset.maintenance_history,
-        updated_by: user.id,
-        updated_at: now,
-      }).eq('id', ast.id).eq('organization_id', snapshot.organization.id);
-      if (updateError) throw new Error(`به‌روزرسانی شناسنامه تجهیز ناموفق بود: ${updateError.message}`);
-      const { error: insertError } = await sb.from('asset_inspections').insert({
-        ...insp,
-        created_by: user.id,
-        updated_at: now,
+      const { error: inspectionError } = await sb.rpc('record_asset_inspection_bundle', {
+        p_inspection_id: insp.id,
+        p_asset_id: ast.id,
+        p_condition_result: input.conditionResult,
+        p_notes: input.notes,
+        p_next_due_date: input.nextDueDate,
       });
-      if (insertError) throw new Error(`ثبت سابقه بازرسی ناموفق بود: ${insertError.message}`);
+      if (inspectionError) throw new Error(`ثبت اتمیک بازرسی تجهیز ناموفق بود: ${inspectionError.message}`);
     }
     const nextSnap: HseDatabaseSnapshot = {
       ...snapshot,
@@ -1947,26 +1963,54 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       throw new Error('ایجاد کاربر فقط توسط مدیر ارشد سامانه (Super Admin) مجاز است.');
     }
     const now = new Date().toISOString();
-    const profile: UserProfile = {
+    let profile: UserProfile = {
       ...u,
       id: makeUuid(),
       organization_id: snapshot.organization.id,
       created_at: now,
       updated_at: now,
     };
+
+    if (environment === 'production') {
+      if (!effectiveOnline) throw new Error('برای دعوت کاربر جدید باید اتصال اینترنت برقرار باشد.');
+      const sb = getSupabaseClient();
+      if (!sb) throw new Error('اتصال Supabase در دسترس نیست.');
+      const { data, error } = await sb.functions.invoke('manage-user', {
+        body: { action: 'create', full_name: u.full_name, email: u.email, role: u.role, department_id: u.department_id || null },
+      });
+      if (error || !data?.profile) throw new Error(error?.message || data?.error || 'ایجاد کاربر در Supabase ناموفق بود.');
+      const p = data.profile;
+      profile = {
+        id: p.id, organization_id: p.organization_id, full_name: p.full_name, email: p.email,
+        role: p.role, department_id: p.department_id || '', status: p.status,
+        created_at: p.created_at, updated_at: p.updated_at,
+      };
+    }
+
     const nextSnap: HseDatabaseSnapshot = {
       ...snapshot,
-      users: [...snapshot.users, profile],
+      users: [...snapshot.users.filter((existing) => existing.id !== profile.id), profile],
       auditEvents: appendAudit(snapshot, 'ایجاد کاربر جدید', 'profile', profile.id, `${profile.email} (${profile.role})`),
     };
     await persistSnapshot(nextSnap);
-    showToast('success', `کاربر «${profile.full_name}» اضافه شد.`);
+    showToast('success', environment === 'production'
+      ? `دعوت‌نامه ورود برای «${profile.email}» ارسال شد.`
+      : `کاربر «${profile.full_name}» در محیط دمو اضافه شد.`);
   };
 
   const updateUserRoleOrStatus: HseContextValue['updateUserRoleOrStatus'] = async (id, role, status) => {
     const user = requireUser();
     if (!canManageSystemAdmin(user.role)) {
       throw new Error('تغییر نقش کاربری فقط توسط مدیر ارشد سامانه مجاز است.');
+    }
+    if (environment === 'production') {
+      if (!effectiveOnline) throw new Error('برای تغییر دسترسی کاربران باید اتصال اینترنت برقرار باشد.');
+      const sb = getSupabaseClient();
+      if (!sb) throw new Error('اتصال Supabase در دسترس نیست.');
+      const { data, error } = await sb.functions.invoke('manage-user', {
+        body: { action: 'update', user_id: id, role, status },
+      });
+      if (error || !data?.profile) throw new Error(error?.message || data?.error || 'به‌روزرسانی کاربر در Supabase ناموفق بود.');
     }
     const now = new Date().toISOString();
     const nextSnap: HseDatabaseSnapshot = {
@@ -1975,7 +2019,9 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       auditEvents: appendAudit(snapshot, 'تغییر نقش/وضعیت کاربر', 'profile', id, `${role} / ${status}`),
     };
     await persistSnapshot(nextSnap);
-    showToast('success', 'اطلاعات دسترسی کاربر به‌روزرسانی شد.');
+    showToast('success', environment === 'production'
+      ? 'نقش و وضعیت کاربر در Supabase و Auth به‌روزرسانی شد.'
+      : 'اطلاعات دسترسی کاربر در محیط دمو به‌روزرسانی شد.');
   };
 
   const createTemplate: HseContextValue['createTemplate'] = async (input) => {
@@ -2026,15 +2072,15 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!canManageSystemAdmin(user.role) && user.role !== 'hse_manager') {
       throw new Error('بازیابی نسخه پشتیبان فقط توسط مدیر ارشد یا مدیر HSE مجاز است.');
     }
-    if (restored.organization.is_demo !== snapshot.organization.is_demo) {
-      throw new Error('فایل پشتیبان متعلق به محیط دیگری (دمو/عملیاتی) است و برای جلوگیری از اختلاط داده بازیابی نشد.');
+    if (!snapshot.organization.is_demo || !restored.organization.is_demo) {
+      throw new Error('بازیابی بکاپ در Production غیرفعال است؛ بازیابی محلی نمی‌تواند داده‌های Supabase را تغییر دهد. برای جلوگیری از نمایش موفقیت کاذب، این عملیات متوقف شد.');
     }
     const stamped: HseDatabaseSnapshot = {
       ...restored,
       auditEvents: appendAudit(restored, 'بازیابی از فایل پشتیبان JSON', 'organization', restored.organization.id, 'بازگردانی نسخه پشتیبان دستی'),
     };
     await persistSnapshot(stamped);
-    showToast('success', 'اطلاعات از فایل پشتیبان با موفقیت بازیابی شد.');
+    showToast('success', 'اطلاعات دمو از فایل پشتیبان بازیابی شد.');
   };
 
   const markNotificationRead: HseContextValue['markNotificationRead'] = async (id) => {
