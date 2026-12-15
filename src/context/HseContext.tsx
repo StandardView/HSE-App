@@ -22,7 +22,6 @@ import type {
   RiskBandConfig,
   RiskLevel,
   SyncQueueItem,
-  SyncState,
   UserProfile,
   UserRole,
 } from '../types/hse';
