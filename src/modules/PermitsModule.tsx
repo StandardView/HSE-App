@@ -115,6 +115,12 @@ export const PermitsModule: React.FC = () => {
       activePermit.created_by === currentUser.id || activePermit.supervisor_id === currentUser.id)
     && (snapshot.organization.is_demo || activePermit.sync_state === 'synced'));
 
+  const toDateTimeLocal = (value: string): string => {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  };
+
   const openEditPermit = (permit: PermitToWork) => {
     setEditingPermitId(permit.id);
     setEditingExpectedUpdatedAt(permit.updated_at);
@@ -122,8 +128,8 @@ export const PermitsModule: React.FC = () => {
     setDesc(permit.work_description);
     setLocId(permit.location_id);
     setDeptId(permit.department_id);
-    setStartTime(new Date(permit.start_time).toISOString().slice(0, 16));
-    setEndTime(new Date(permit.end_time).toISOString().slice(0, 16));
+    setStartTime(toDateTimeLocal(permit.start_time));
+    setEndTime(toDateTimeLocal(permit.end_time));
     setHazardsText(permit.hazards.join('\n'));
     setPrecautionsText(permit.precautions.join('\n'));
     setPpeText(permit.ppe_required.join('\n'));
