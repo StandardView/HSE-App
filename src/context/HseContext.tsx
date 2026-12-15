@@ -820,7 +820,7 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       department_id: input.departmentId, location_id: input.locationId, inspector_id: user.id,
       scheduled_date: input.scheduledDate || now, completed_date: input.asDraft ? null : now,
       status: input.asDraft ? 'draft' : 'completed', notes: input.notes, client_op_id: opId,
-      sync_state: 'synced', created_at: now, updated_at: now,
+      sync_state: environment === 'production' || effectiveOnline ? 'synced' : 'pending_sync', created_at: now, updated_at: now,
     };
 
     const newFindings: Finding[] = [];
@@ -845,7 +845,7 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           verified_by: null, verified_at: null,
           status_history: [{ from: null, to: 'open', changed_by: user.full_name, changed_at: now, note: `ایجاد خودکار از عدم انطباق چک‌لیست ${code}` }],
           photo_data_url: r.photoDataUrl, photo_size_kb: r.photoSizeKb,
-          client_op_id: `${opId}-${fSeq}`, sync_state: 'synced', created_by: user.id,
+          client_op_id: `${opId}-${fSeq}`, sync_state: environment === 'production' || effectiveOnline ? 'synced' : 'pending_sync', created_by: user.id,
           created_at: now, updated_at: now,
         });
       }
@@ -941,7 +941,7 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       verified_by: null, verified_at: null,
       status_history: [{ from: null, to: 'open', changed_by: user.full_name, changed_at: now, note: 'گزارش یافته جدید ثبت شد' }],
       photo_data_url: input.photoDataUrl, photo_size_kb: input.photoSizeKb, client_op_id: opId,
-      sync_state: 'synced', created_by: user.id, created_at: now, updated_at: now,
+      sync_state: environment === 'production' || effectiveOnline ? 'synced' : 'pending_sync', created_by: user.id, created_at: now, updated_at: now,
     };
     if (environment === 'production') {
       const sb = getSupabaseClient();
@@ -990,7 +990,7 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         from: target.status, to: nextStatus, changed_by: user.full_name,
         changed_at: now, note: note || 'تغییر وضعیت در گردش کار',
       }],
-      sync_state: 'synced', updated_at: now,
+      sync_state: environment === 'production' || effectiveOnline ? 'synced' : 'pending_sync', updated_at: now,
     };
     if (environment === 'production') {
       const sb = getSupabaseClient();
@@ -1385,9 +1385,25 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!canManageLocationsAndDepts(user.role)) {
       throw new Error('فقط مدیر HSE یا مدیر ارشد سامانه مجاز به تنظیم بازه‌های ریسک است.');
     }
+    if (environment === 'production') {
+      if (!effectiveOnline) throw new Error('تغییر تنظیمات ریسک در حالت آفلاین مجاز نیست.');
+      if (user.role !== 'super_admin') throw new Error('در محیط عملیاتی، تغییر تنظیمات سازمان فقط توسط Super Admin مجاز است.');
+      const sb = getSupabaseClient();
+      if (!sb) throw new Error('اتصال Supabase در دسترس نیست.');
+      const { data: org, error: readError } = await sb.from('organizations').select('config')
+        .eq('id', snapshot.organization.id).single();
+      if (readError || !org) throw new Error(readError?.message || 'خواندن تنظیمات سازمان ناموفق بود.');
+      const { error } = await sb.from('organizations').update({
+        config: { ...((org.config || {}) as Record<string, unknown>), risk_bands: cfg },
+        updated_at: new Date().toISOString(),
+      }).eq('id', snapshot.organization.id);
+      if (error) throw new Error(`ذخیره تنظیمات ماتریس ریسک در سرور ناموفق بود: ${error.message}`);
+      await writeCloudAuditEvent(sb, user, snapshot.organization.id, 'تغییر آستانه‌های ماتریس ریسک ۵×۵',
+        'risk_config', snapshot.organization.id, JSON.stringify(cfg))
+        .catch(() => showToast('warning', 'تنظیمات ذخیره شد، اما ثبت رویداد ممیزی ناموفق بود.'));
+    }
     const nextSnap: HseDatabaseSnapshot = {
-      ...snapshot,
-      riskConfig: cfg,
+      ...snapshot, riskConfig: cfg,
       auditEvents: appendAudit(snapshot, 'تغییر آستانه‌های ماتریس ریسک ۵×۵', 'risk_config', snapshot.organization.id, JSON.stringify(cfg)),
     };
     await persistSnapshot(nextSnap);
