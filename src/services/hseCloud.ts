@@ -121,6 +121,7 @@ export async function loadCloudOperationalData(
 
   const templates: InspectionTemplate[] = (templatesRows as any[]).map((row) => ({
     id: row.id,
+    sync_state: 'synced',
     organization_id: row.organization_id,
     title: row.title,
     schedule_type: row.schedule_type,
@@ -166,7 +167,7 @@ export async function loadCloudOperationalData(
   }));
 
   const inspectionResponses: InspectionResponse[] = (responsesRows as any[]).map((row) => ({
-    id: row.id, organization_id: row.organization_id, inspection_id: row.inspection_id,
+    id: row.id, sync_state: 'synced', organization_id: row.organization_id, inspection_id: row.inspection_id,
     item_id: row.item_id || '', question: row.question, result: row.result,
     comment: row.comment || '', photo_data_url: responseUrlById.get(row.id),
     linked_finding_id: row.linked_finding_id, created_at: row.created_at, updated_at: row.updated_at,
@@ -184,7 +185,7 @@ export async function loadCloudOperationalData(
   }));
 
   const correctiveActions: CorrectiveAction[] = (actionsRows as any[]).map((row) => ({
-    id: row.id, organization_id: row.organization_id, code: row.code,
+    id: row.id, sync_state: 'synced', organization_id: row.organization_id, code: row.code,
     finding_id: row.finding_id, incident_id: row.incident_id,
     department_id: row.department_id, assigned_to: row.assigned_to || '',
     action_type: row.action_type, description: row.description,
@@ -195,7 +196,7 @@ export async function loadCloudOperationalData(
   }));
 
   const riskAssessments: RiskAssessment[] = (risksRows as any[]).map((row) => ({
-    id: row.id, organization_id: row.organization_id, code: row.code,
+    id: row.id, sync_state: 'synced', organization_id: row.organization_id, code: row.code,
     activity: row.activity, hazard: row.hazard, consequences: row.consequences,
     department_id: row.department_id, location_id: row.location_id || '',
     existing_controls: row.existing_controls, likelihood: row.likelihood, severity: row.severity,
@@ -206,7 +207,7 @@ export async function loadCloudOperationalData(
   }));
 
   const incidents: Incident[] = (incidentsRows as any[]).map((row) => ({
-    id: row.id, organization_id: row.organization_id, code: row.code,
+    id: row.id, sync_state: 'synced', organization_id: row.organization_id, code: row.code,
     incident_type: row.incident_type, occurred_at: row.occurred_at,
     location_id: row.location_id, department_id: row.department_id,
     title: row.title, description: row.description, immediate_action: row.immediate_action,
@@ -217,7 +218,7 @@ export async function loadCloudOperationalData(
   }));
 
   const auditEvents: AuditEvent[] = (auditRows as any[]).map((row) => ({
-    id: row.id, organization_id: row.organization_id, actor_id: row.actor_id || '',
+    id: row.id, sync_state: 'synced', organization_id: row.organization_id, actor_id: row.actor_id || '',
     actor_name: row.actor_name, actor_role: row.actor_role, action: row.action,
     entity_type: row.entity_type, entity_id: row.entity_id || '',
     details: typeof row.details === 'string' ? row.details : JSON.stringify(row.details || {}),
@@ -226,7 +227,7 @@ export async function loadCloudOperationalData(
 
   return {
     templates, inspections, inspectionResponses, findings, correctiveActions,
-    riskAssessments, incidents, notifications: notificationsRows as any[], auditEvents,
+    riskAssessments, incidents, notifications: (notificationsRows as any[]).map((row) => ({ ...row, sync_state: 'synced' })), auditEvents,
   };
 }
 
