@@ -35,4 +35,4 @@
 
 ## Permit workflow migration
 
-After applying `schema.sql` and `rls.sql`, apply the migration file `supabase/migrations/202612150001_permit_cloud_workflow.sql` in the Supabase SQL Editor before using the cloud-backed Permit to Work module. The migration removes direct client-side UPDATE access to permits and installs the server-side `transition_permit_status` RPC. Do not deploy the updated application before this migration has been reviewed and applied to the intended Supabase project.
+After applying `schema.sql` and `rls.sql`, apply the migration file `supabase/migrations/202612150001_permit_cloud_workflow.sql` in the Supabase SQL Editor before using the cloud-backed Permit to Work module. The migration removes direct client-side UPDATE access to permits, installs the server-side `transition_permit_status` RPC, and provides `import_legacy_permit` to transfer older browser-only permit records without silently losing them. Do not deploy the updated application before this migration has been reviewed and applied to the intended Supabase project.
