@@ -77,14 +77,22 @@ CREATE POLICY org_update_admin ON public.organizations
 
 -- Departments & Locations: all org members read; super_admin & hse_manager manage
 CREATE POLICY dept_select ON public.departments FOR SELECT TO authenticated USING (organization_id = public.current_org_id());
-CREATE POLICY dept_manage ON public.departments FOR ALL TO authenticated
+CREATE POLICY dept_insert ON public.departments FOR INSERT TO authenticated
+  WITH CHECK (organization_id = public.current_org_id() AND public.current_user_role() IN ('super_admin', 'hse_manager'));
+CREATE POLICY dept_update ON public.departments FOR UPDATE TO authenticated
   USING (organization_id = public.current_org_id() AND public.current_user_role() IN ('super_admin', 'hse_manager'))
   WITH CHECK (organization_id = public.current_org_id() AND public.current_user_role() IN ('super_admin', 'hse_manager'));
+CREATE POLICY dept_delete ON public.departments FOR DELETE TO authenticated
+  USING (organization_id = public.current_org_id() AND public.current_user_role() IN ('super_admin', 'hse_manager'));
 
 CREATE POLICY loc_select ON public.locations FOR SELECT TO authenticated USING (organization_id = public.current_org_id());
-CREATE POLICY loc_manage ON public.locations FOR ALL TO authenticated
+CREATE POLICY loc_insert ON public.locations FOR INSERT TO authenticated
+  WITH CHECK (organization_id = public.current_org_id() AND public.current_user_role() IN ('super_admin', 'hse_manager'));
+CREATE POLICY loc_update ON public.locations FOR UPDATE TO authenticated
   USING (organization_id = public.current_org_id() AND public.current_user_role() IN ('super_admin', 'hse_manager'))
   WITH CHECK (organization_id = public.current_org_id() AND public.current_user_role() IN ('super_admin', 'hse_manager'));
+CREATE POLICY loc_delete ON public.locations FOR DELETE TO authenticated
+  USING (organization_id = public.current_org_id() AND public.current_user_role() IN ('super_admin', 'hse_manager'));
 
 -- Profiles: organization directory is read-only to clients. Auth/profile writes use
 -- the manage-user Edge Function with service-role credentials.
@@ -92,14 +100,22 @@ CREATE POLICY profiles_select ON public.profiles FOR SELECT TO authenticated USI
 
 -- Inspection Templates & Items: all read; HSE staff manage
 CREATE POLICY tmpl_select ON public.inspection_templates FOR SELECT TO authenticated USING (organization_id = public.current_org_id());
-CREATE POLICY tmpl_manage ON public.inspection_templates FOR ALL TO authenticated
+CREATE POLICY tmpl_insert ON public.inspection_templates FOR INSERT TO authenticated
+  WITH CHECK (organization_id = public.current_org_id() AND public.is_hse_staff());
+CREATE POLICY tmpl_update ON public.inspection_templates FOR UPDATE TO authenticated
   USING (organization_id = public.current_org_id() AND public.is_hse_staff())
   WITH CHECK (organization_id = public.current_org_id() AND public.is_hse_staff());
+CREATE POLICY tmpl_delete ON public.inspection_templates FOR DELETE TO authenticated
+  USING (organization_id = public.current_org_id() AND public.is_hse_staff());
 
 CREATE POLICY items_select ON public.inspection_items FOR SELECT TO authenticated USING (organization_id = public.current_org_id());
-CREATE POLICY items_manage ON public.inspection_items FOR ALL TO authenticated
+CREATE POLICY items_insert ON public.inspection_items FOR INSERT TO authenticated
+  WITH CHECK (organization_id = public.current_org_id() AND public.is_hse_staff());
+CREATE POLICY items_update ON public.inspection_items FOR UPDATE TO authenticated
   USING (organization_id = public.current_org_id() AND public.is_hse_staff())
   WITH CHECK (organization_id = public.current_org_id() AND public.is_hse_staff());
+CREATE POLICY items_delete ON public.inspection_items FOR DELETE TO authenticated
+  USING (organization_id = public.current_org_id() AND public.is_hse_staff());
 
 -- Inspections & Responses: org members read; HSE staff & assigned inspectors write
 CREATE POLICY insp_select ON public.inspections FOR SELECT TO authenticated USING (organization_id = public.current_org_id());
@@ -110,9 +126,13 @@ CREATE POLICY insp_update ON public.inspections FOR UPDATE TO authenticated
   WITH CHECK (organization_id = public.current_org_id());
 
 CREATE POLICY resp_select ON public.inspection_responses FOR SELECT TO authenticated USING (organization_id = public.current_org_id());
-CREATE POLICY resp_write ON public.inspection_responses FOR ALL TO authenticated
+CREATE POLICY resp_insert ON public.inspection_responses FOR INSERT TO authenticated
+  WITH CHECK (organization_id = public.current_org_id() AND public.is_hse_staff());
+CREATE POLICY resp_update ON public.inspection_responses FOR UPDATE TO authenticated
   USING (organization_id = public.current_org_id() AND public.is_hse_staff())
   WITH CHECK (organization_id = public.current_org_id() AND public.is_hse_staff());
+CREATE POLICY resp_delete ON public.inspection_responses FOR DELETE TO authenticated
+  USING (organization_id = public.current_org_id() AND public.is_hse_staff());
 
 -- Findings: all org users can report hazards (INSERT); HSE staff & department managers update;
 -- Note: Only HSE Manager can set status = 'closed' or 'rejected' (enforced via CHECK/WITH CHECK)
@@ -170,9 +190,13 @@ CREATE POLICY ca_update ON public.corrective_actions FOR UPDATE TO authenticated
 
 -- Assets & Asset Inspections: all org read; HSE staff manage
 CREATE POLICY assets_select ON public.assets FOR SELECT TO authenticated USING (organization_id = public.current_org_id());
-CREATE POLICY assets_manage ON public.assets FOR ALL TO authenticated
+CREATE POLICY assets_insert ON public.assets FOR INSERT TO authenticated
+  WITH CHECK (organization_id = public.current_org_id() AND public.is_hse_staff());
+CREATE POLICY assets_update ON public.assets FOR UPDATE TO authenticated
   USING (organization_id = public.current_org_id() AND public.is_hse_staff())
   WITH CHECK (organization_id = public.current_org_id() AND public.is_hse_staff());
+CREATE POLICY assets_delete ON public.assets FOR DELETE TO authenticated
+  USING (organization_id = public.current_org_id() AND public.is_hse_staff());
 
 CREATE POLICY asset_insp_select ON public.asset_inspections FOR SELECT TO authenticated USING (organization_id = public.current_org_id());
 CREATE POLICY asset_insp_write ON public.asset_inspections FOR INSERT TO authenticated
@@ -180,9 +204,13 @@ CREATE POLICY asset_insp_write ON public.asset_inspections FOR INSERT TO authent
 
 -- Risk Assessments: all read; HSE staff manage
 CREATE POLICY risk_select ON public.risk_assessments FOR SELECT TO authenticated USING (organization_id = public.current_org_id());
-CREATE POLICY risk_manage ON public.risk_assessments FOR ALL TO authenticated
+CREATE POLICY risk_insert ON public.risk_assessments FOR INSERT TO authenticated
+  WITH CHECK (organization_id = public.current_org_id() AND public.is_hse_staff());
+CREATE POLICY risk_update ON public.risk_assessments FOR UPDATE TO authenticated
   USING (organization_id = public.current_org_id() AND public.is_hse_staff())
   WITH CHECK (organization_id = public.current_org_id() AND public.is_hse_staff());
+CREATE POLICY risk_delete ON public.risk_assessments FOR DELETE TO authenticated
+  USING (organization_id = public.current_org_id() AND public.is_hse_staff());
 
 -- Permits to Work: all read; supervisors/HSE create; ONLY HSE Manager/Officer can approve/activate
 CREATE POLICY permits_select ON public.permits FOR SELECT TO authenticated USING (organization_id = public.current_org_id());
