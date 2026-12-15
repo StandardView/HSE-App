@@ -24,6 +24,7 @@ import { exportToCsv } from '../utils/exportUtils';
 import { PageHeader } from '../components/ui/PageHeader';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Modal } from '../components/ui/Modal';
+import { EvidenceImagePreview } from '../components/ui/EvidenceImagePreview';
 import { Pagination } from '../components/ui/Pagination';
 import { getInspectionBadgeMeta, StatusBadge } from '../components/ui/StatusBadge';
 import { Tooltip } from '../components/ui/Tooltip';
@@ -906,7 +907,7 @@ export const InspectionsModule: React.FC = () => {
                     </button>
                   )}
                   {r.photo_data_url && (
-                    <img
+                    <EvidenceImagePreview
                       src={r.photo_data_url}
                       alt="مستند بازرسی"
                       className="mt-2 max-h-44 rounded-lg border border-[#E2E8F0] dark:border-slate-700"
