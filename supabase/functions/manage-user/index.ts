@@ -75,7 +75,7 @@ Deno.serve(async (req: Request) => {
       : null;
 
     if (!fullName || fullName.length > 160 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
-        !roles.has(role) || role === "super_admin") {
+        !roles.has(role)) {
       return json({ error: "Name, valid email and an allowed non-admin role are required." }, 400);
     }
 
