@@ -17,9 +17,9 @@ export function localDateTimeToIso(value: string): string {
   return date.toISOString();
 }
 
-export function validatePermitDateRange(startValue: string, endValue: string): { startIso: string; endIso: string } {
-  const startIso = localDateTimeToIso(startValue);
-  const endIso = localDateTimeToIso(endValue);
-  if (new Date(endIso).getTime() <= new Date(startIso).getTime()) throw new RangeError('زمان پایان باید بعد از زمان شروع باشد.');
-  return { startIso, endIso };
+export function validatePermitDateRange(startValue: string, endValue: string): { startTime: string; endTime: string } {
+  const startTime = localDateTimeToIso(startValue);
+  const endTime = localDateTimeToIso(endValue);
+  if (new Date(endTime).getTime() <= new Date(startTime).getTime()) throw new RangeError('زمان پایان باید بعد از زمان شروع باشد.');
+  return { startTime, endTime };
 }
