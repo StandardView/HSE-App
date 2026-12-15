@@ -6,7 +6,7 @@ export function toLocalDateTimeInput(date: Date): string {
 }
 
 export function localDateTimeToIso(value: string): string {
-  const match = /^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
   if (!match) throw new RangeError('تاریخ و ساعت را کامل وارد کنید.');
   const [, yearText, monthText, dayText, hourText, minuteText] = match;
   const [year, month, day, hour, minute] = [yearText, monthText, dayText, hourText, minuteText].map(Number);
