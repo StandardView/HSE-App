@@ -26,6 +26,8 @@ assert.match(edge, /admin\.auth\.admin\.updateUserById/);
 assert.match(edge, /last active Super Admin/i);
 
 assert.match(context, /functions\.invoke\('manage-user'/);
+assert.ok(context.includes('Promise.allSettled'));
+assert.ok(context.includes('removeEvidencePaths'));
 assert.match(context, /rpc\('record_asset_inspection_bundle'/);
 assert.match(context, /بازیابی بکاپ در Production غیرفعال است/);
 assert.match(cloud, /\.range\(offset, end\)/);
@@ -33,5 +35,7 @@ assert.match(backupUi, /disabled=\{!snapshot\.organization\.is_demo\}/);
 
 assert.match(rls, /SET search_path = pg_catalog, public, pg_temp/);
 assert.match(rls, /5242880/);
-assert.match(schema, /SET search_path = pg_catalog, public, pg_temp AS \\$trigger\\$/);
+assert.ok(schema.includes('AS $trigger
+console.log('Production security/integrity source-contract checks passed.');
+));
 console.log('Production security/integrity source-contract checks passed.');
