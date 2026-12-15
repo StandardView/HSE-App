@@ -163,7 +163,8 @@ BEGIN
     RAISE EXCEPTION 'Active HSE profile required.' USING ERRCODE = '42501';
   END IF;
 
-  IF p_condition_result NOT IN ('operational', 'needs_maintenance', 'defective')
+  IF p_condition_result IS NULL
+     OR p_condition_result NOT IN ('operational', 'needs_maintenance', 'defective')
      OR p_next_due_date IS NULL THEN
     RAISE EXCEPTION 'Invalid inspection result or next due date.' USING ERRCODE = '22023';
   END IF;
