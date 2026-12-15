@@ -226,7 +226,7 @@ export async function loadCloudOperationalData(
 
   return {
     templates, inspections, inspectionResponses, findings, correctiveActions,
-    riskAssessments, incidents, notifications: notificationsRows, auditEvents,
+    riskAssessments, incidents, notifications: notificationsRows as any[], auditEvents,
   };
 }
 
