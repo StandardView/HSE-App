@@ -23,9 +23,12 @@ try {
   assert.throws(() => validatePermitDateRange('2026-12-15T11:00', '2026-12-15T10:00'), /بعد از زمان شروع/);
   assert.throws(() => localDateTimeToIso(''), /کامل وارد کنید/);
 
-  for (const jalaliDate of [[1405, 1, 1], [1405, 6, 31], [1405, 12, 29], [1403, 12, 30]] as const) {
-    const gregorian = jalaliToGregorian(...jalaliDate);
-    assert.deepEqual(gregorianToJalali(...gregorian), [...jalaliDate]);
+  const jalaliDates: Array<[number, number, number]> = [
+    [1405, 1, 1], [1405, 6, 31], [1405, 12, 29], [1403, 12, 30],
+  ];
+  for (const [jy, jm, jd] of jalaliDates) {
+    const [gy, gm, gd] = jalaliToGregorian(jy, jm, jd);
+    assert.deepEqual(gregorianToJalali(gy, gm, gd), [jy, jm, jd]);
   }
   assert.throws(() => jalaliToGregorian(1405, 12, 30), /وجود ندارد/);
   console.log('PERMIT DATE/TIME TESTS PASSED');
