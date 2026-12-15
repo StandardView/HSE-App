@@ -24,6 +24,7 @@ import { exportToCsv } from '../utils/exportUtils';
 import { PageHeader } from '../components/ui/PageHeader';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Modal } from '../components/ui/Modal';
+import { EvidenceImagePreview } from '../components/ui/EvidenceImagePreview';
 import { Pagination } from '../components/ui/Pagination';
 import { getInspectionBadgeMeta, StatusBadge } from '../components/ui/StatusBadge';
 import { Tooltip } from '../components/ui/Tooltip';
@@ -119,7 +120,7 @@ export const InspectionsModule: React.FC = () => {
   const handlePhotoUpload = async (itemId: string, file: File | null) => {
     if (!file) return;
     try {
-      const compressed = await compressImageFile(file, snapshot.organization.max_attachment_kb);
+      const compressed = await compressImageFile(file, Math.max(snapshot.organization.max_attachment_kb, 2048), 1920);
       setAnswers((prev) => ({
         ...prev,
         [itemId]: {
@@ -129,7 +130,7 @@ export const InspectionsModule: React.FC = () => {
           photoSizeKb: compressed.sizeKb,
         },
       }));
-      showToast('success', `تصویر فشرده شد (${toPersianDigits(compressed.sizeKb)} کیلوبایت).`);
+      showToast('success', `تصویر فشرده شد (${toPersianDigits(compressed.originalSizeKb)} ← ${toPersianDigits(compressed.sizeKb)} کیلوبایت).`);
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : 'خطا در فشرده‌سازی تصویر');
     }
@@ -906,7 +907,7 @@ export const InspectionsModule: React.FC = () => {
                     </button>
                   )}
                   {r.photo_data_url && (
-                    <img
+                    <EvidenceImagePreview
                       src={r.photo_data_url}
                       alt="مستند بازرسی"
                       className="mt-2 max-h-44 rounded-lg border border-[#E2E8F0] dark:border-slate-700"

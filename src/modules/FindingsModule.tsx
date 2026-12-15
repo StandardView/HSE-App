@@ -24,6 +24,7 @@ import { exportToCsv } from '../utils/exportUtils';
 import { PageHeader } from '../components/ui/PageHeader';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Modal } from '../components/ui/Modal';
+import { EvidenceImagePreview } from '../components/ui/EvidenceImagePreview';
 import { Pagination } from '../components/ui/Pagination';
 import {
   getFindingStatusBadgeMeta,
@@ -84,7 +85,7 @@ export const FindingsModule: React.FC = () => {
     d.setDate(d.getDate() + 7);
     return d.toISOString().slice(0, 10);
   });
-  const [fPhoto, setFPhoto] = useState<{ dataUrl: string; sizeKb: number } | null>(null);
+  const [fPhoto, setFPhoto] = useState<{ dataUrl: string; sizeKb: number; originalSizeKb: number; width: number; height: number } | null>(null);
 
   // Status transition note & new CAPA fields inside detail modal
   const [statusNote, setStatusNote] = useState('');
@@ -712,7 +713,7 @@ export const FindingsModule: React.FC = () => {
             </p>
 
             {activeFinding.photo_data_url && (
-              <img
+              <EvidenceImagePreview
                 src={activeFinding.photo_data_url}
                 alt="مستند یافته"
                 className="max-h-52 rounded-xl border border-[#E2E8F0] dark:border-slate-700"
@@ -948,8 +949,8 @@ export const FindingsModule: React.FC = () => {
             <Camera className="w-4 h-4 text-[#2563EB]" />
             <span>
               {fPhoto
-                ? `تصویر فشرده پیوست شد (${toPersianDigits(fPhoto.sizeKb)} KB)`
-                : 'پیوست تصویر مستند (فشرده‌سازی خودکار زیر ۱MB)'}
+                ? `تصویر فشرده پیوست شد (${toPersianDigits(fPhoto.originalSizeKb)} → ${toPersianDigits(fPhoto.sizeKb)} KB)`
+                : 'پیوست تصویر مستند (حداکثر ۲MB؛ کیفیت ۸۸٪ و ضلع ۱۹۲۰px)'}
             </span>
             <input
               type="file"
@@ -959,8 +960,8 @@ export const FindingsModule: React.FC = () => {
                 const file = e.target.files?.[0];
                 if (!file) return;
                 try {
-                  const res = await compressImageFile(file, snapshot.organization.max_attachment_kb);
-                  setFPhoto({ dataUrl: res.dataUrl, sizeKb: res.sizeKb });
+                  const res = await compressImageFile(file, Math.max(snapshot.organization.max_attachment_kb, 2048), 1920);
+                  setFPhoto({ dataUrl: res.dataUrl, sizeKb: res.sizeKb, originalSizeKb: res.originalSizeKb, width: res.width, height: res.height });
                 } catch (err) {
                   showToast('error', err instanceof Error ? err.message : 'خطا');
                 }

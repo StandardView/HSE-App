@@ -1,8 +1,8 @@
-// Client-side Image Compression & Resize to protect Supabase Free Plan 1 GB Storage Quota
-
+// Client-side image compression for HSE evidence.
 export interface CompressedImageResult {
   dataUrl: string;
   sizeKb: number;
+  originalSizeKb: number;
   width: number;
   height: number;
   mimeType: string;
@@ -12,8 +12,8 @@ const ALLOWED_MIME = new Set(['image/jpeg', 'image/webp', 'image/png']);
 
 export async function compressImageFile(
   file: File,
-  maxSizeKb = 1024,
-  maxDimension = 1280
+  maxSizeKb = 2048,
+  maxDimension = 1920
 ): Promise<CompressedImageResult> {
   if (!ALLOWED_MIME.has(file.type)) {
     throw new Error('فرمت فایل مجاز نیست. فقط تصاویر JPEG، WebP یا PNG مجاز هستند.');
@@ -41,31 +41,33 @@ export async function compressImageFile(
   ctx.drawImage(imageBitmap, 0, 0, targetW, targetH);
   imageBitmap.close();
 
-  // Prefer WebP or JPEG for optimal compression on free tier
   const mimeType = 'image/webp';
-  let quality = 0.82;
+  let actualMime = mimeType;
+  let quality = 0.88;
   let dataUrl = canvas.toDataURL(mimeType, quality);
 
-  // If browser falls back to PNG or exceeds maxSizeKb, iteratively reduce quality with JPEG
-  let actualMime = dataUrl.startsWith('data:image/webp') ? 'image/webp' : 'image/jpeg';
-  if (actualMime !== 'image/webp') {
-    dataUrl = canvas.toDataURL('image/jpeg', quality);
+  if (!dataUrl.startsWith('data:image/webp')) {
+    actualMime = 'image/jpeg';
+    dataUrl = canvas.toDataURL(actualMime, quality);
   }
 
-  let sizeKb = Math.round((dataUrl.length * 3) / 4 / 1024);
-  while (sizeKb > maxSizeKb && quality > 0.35) {
-    quality -= 0.12;
+  const getSizeKb = (value: string) => Math.round((value.length * 3) / 4 / 1024);
+  let sizeKb = getSizeKb(dataUrl);
+
+  while (sizeKb > maxSizeKb && quality > 0.75) {
+    quality = Math.max(0.75, quality - 0.05);
     dataUrl = canvas.toDataURL(actualMime, quality);
-    sizeKb = Math.round((dataUrl.length * 3) / 4 / 1024);
+    sizeKb = getSizeKb(dataUrl);
   }
 
   if (sizeKb > maxSizeKb) {
-    throw new Error(`حجم تصویر پس از فشرده‌سازی (${sizeKb} کیلوبایت) از حد مجاز (${maxSizeKb} کیلوبایت) بیشتر است.`);
+    throw new Error(`حجم تصویر پس از فشرده‌سازی (${sizeKb} کیلوبایت) از حد مجاز (${maxSizeKb} کیلوبایت) بیشتر است. لطفاً تصویر را با وضوح یا حجم کمتر انتخاب کنید.`);
   }
 
   return {
     dataUrl,
     sizeKb,
+    originalSizeKb: Math.round(file.size / 1024),
     width: targetW,
     height: targetH,
     mimeType: actualMime,
