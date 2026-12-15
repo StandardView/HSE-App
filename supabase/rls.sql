@@ -8,13 +8,13 @@ LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
-AS $
+AS $fn$
   SELECT p.*
   FROM public.profiles p
   WHERE p.auth_user_id = auth.uid()
     AND p.status = 'active'
   LIMIT 1;
-$$;
+$fn$;
 
 CREATE OR REPLACE FUNCTION public.current_org_id()
 RETURNS UUID
@@ -22,9 +22,9 @@ LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
-AS $
+AS $fn$
   SELECT organization_id FROM public.current_profile();
-$$;
+$fn$;
 
 CREATE OR REPLACE FUNCTION public.current_user_role()
 RETURNS TEXT
@@ -32,9 +32,9 @@ LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
-AS $
+AS $fn$
   SELECT role FROM public.current_profile();
-$$;
+$fn$;
 
 CREATE OR REPLACE FUNCTION public.is_hse_staff()
 RETURNS BOOLEAN
@@ -42,9 +42,9 @@ LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
-AS $
+AS $fn$
   SELECT COALESCE(public.current_user_role() IN ('super_admin', 'hse_manager', 'hse_officer'), FALSE);
-$$;
+$fn$;
 
 -- Enable RLS on all operational tables
 ALTER TABLE public.organizations ENABLE ROW LEVEL SECURITY;
