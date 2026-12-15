@@ -173,6 +173,8 @@ interface HseContextValue {
     ppeRequired: string[];
     submitImmediately: boolean;
   }) => Promise<PermitToWork>;
+  updatePermit: (permitId: string, expectedUpdatedAt: string, input: { permitType: PermitToWork['permit_type']; workDescription: string; locationId: string; departmentId: string; startTime: string; endTime: string; hazards: string[]; precautions: string[]; ppeRequired: string[]; changeReason: string }) => Promise<PermitToWork>;
+  returnPermitForRevision: (permitId: string, reason: string) => Promise<void>;
   transitionPermitStatus: (permitId: string, nextStatus: PermitStatus, closureNotes?: string) => Promise<void>;
   syncLocalPermitToCloud: (permitId: string) => Promise<void>;
   createIncident: (input: {
@@ -1491,6 +1493,94 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return savedPermit;
   };
 
+
+  const updatePermit: HseContextValue['updatePermit'] = async (permitId, expectedUpdatedAt, input) => {
+    const user = requireUser();
+    const permit = snapshot.permits.find((p) => p.id === permitId && p.organization_id === snapshot.organization.id);
+    if (!permit) throw new Error('مجوز کار در سازمان جاری یافت نشد.');
+    if (permit.updated_at !== expectedUpdatedAt) throw new Error('این مجوز توسط کاربر دیگری تغییر کرده است. صفحه را تازه‌سازی و اطلاعات جدید را بررسی کنید.');
+    const isOwner = permit.created_by === user.id || permit.supervisor_id === user.id;
+    const isHse = ['super_admin', 'hse_manager', 'hse_officer'].includes(user.role);
+    if (permit.status === 'draft' ? !isOwner : !(isHse && ['submitted', 'under_review'].includes(permit.status))) {
+      throw new Error('با توجه به وضعیت مجوز و نقش کاربری، اجازه ویرایش ندارید.');
+    }
+    if (environment === 'production' && permit.sync_state !== 'synced') throw new Error('ابتدا مجوز محلی را به پایگاه داده مرکزی منتقل کنید.');
+    if (!effectiveOnline) throw new Error('ویرایش مجوز فقط در حالت آنلاین امکان‌پذیر است.');
+    const description = input.workDescription.trim();
+    if (!description) throw new Error('شرح عملیات الزامی است.');
+    if (new Date(input.endTime).getTime() <= new Date(input.startTime).getTime()) throw new Error('زمان پایان مجوز باید بعد از زمان شروع باشد.');
+    if (!input.changeReason.trim()) throw new Error('ثبت دلیل ویرایش الزامی است.');
+    if (!snapshot.locations.some((x) => x.id === input.locationId && x.organization_id === snapshot.organization.id)
+      || !snapshot.departments.some((x) => x.id === input.departmentId && x.organization_id === snapshot.organization.id)) {
+      throw new Error('موقعیت یا واحد انتخاب‌شده معتبر نیست.');
+    }
+    let updated: PermitToWork;
+    if (environment === 'production') {
+      const sb = getSupabaseClient();
+      if (!sb) throw new Error('اتصال Supabase برقرار نیست.');
+      const result = await sb.rpc('update_permit', {
+        p_permit_id: permitId,
+        p_expected_updated_at: expectedUpdatedAt,
+        p_changes: {
+          permit_type: input.permitType, work_description: description,
+          location_id: input.locationId, department_id: input.departmentId,
+          start_time: input.startTime, end_time: input.endTime,
+          hazards: input.hazards, precautions: input.precautions,
+          ppe_required: input.ppeRequired, change_reason: input.changeReason.trim(),
+        },
+      });
+      if (result.error || !result.data) throw new Error('ویرایش مجوز در سرور ناموفق بود: ' + (result.error?.message || 'پاسخ خالی از سرور'));
+      updated = mapPermitRow(Array.isArray(result.data) ? result.data[0] : result.data);
+    } else {
+      const now = new Date().toISOString();
+      const hseEdit = isHse && permit.status !== 'draft';
+      updated = { ...permit, permit_type: input.permitType, work_description: description,
+        location_id: input.locationId, department_id: input.departmentId,
+        start_time: input.startTime, end_time: input.endTime, hazards: input.hazards,
+        precautions: input.precautions, ppe_required: input.ppeRequired,
+        status: hseEdit ? 'under_review' : 'draft',
+        approved_by: hseEdit ? null : permit.approved_by,
+        approved_at: hseEdit ? null : permit.approved_at, updated_at: now };
+    }
+    const nextSnap: HseDatabaseSnapshot = {
+      ...snapshot,
+      permits: snapshot.permits.map((p) => p.id === permitId ? updated : p),
+      auditEvents: appendAudit(snapshot, 'ویرایش اطلاعات مجوز کار', 'permit', permitId,
+        JSON.stringify({ reason: input.changeReason.trim(), status: updated.status })),
+    };
+    await persistSnapshot(nextSnap);
+    showToast('success', 'مجوز ' + updated.code + ' به‌روزرسانی شد.');
+    return updated;
+  };
+
+  const returnPermitForRevision: HseContextValue['returnPermitForRevision'] = async (permitId, reason) => {
+    const user = requireUser();
+    const permit = snapshot.permits.find((p) => p.id === permitId && p.organization_id === snapshot.organization.id);
+    if (!permit) throw new Error('مجوز کار یافت نشد.');
+    if (environment === 'production' && permit.sync_state !== 'synced') throw new Error('ابتدا مجوز محلی را به پایگاه داده مرکزی منتقل کنید.');
+    if (!['super_admin', 'hse_manager', 'hse_officer'].includes(user.role)
+      || !['submitted', 'under_review'].includes(permit.status)) throw new Error('فقط تیم HSE می‌تواند مجوز در حال بررسی را برای اصلاح بازگرداند.');
+    if (!reason.trim()) throw new Error('دلیل بازگشت برای اصلاح الزامی است.');
+    if (!effectiveOnline) throw new Error('بازگرداندن مجوز برای اصلاح فقط در حالت آنلاین امکان‌پذیر است.');
+    let updated: PermitToWork;
+    if (environment === 'production') {
+      const sb = getSupabaseClient();
+      if (!sb) throw new Error('اتصال Supabase برقرار نیست.');
+      const result = await sb.rpc('return_permit_for_revision', { p_permit_id: permitId, p_reason: reason.trim() });
+      if (result.error || !result.data) throw new Error('بازگرداندن مجوز ناموفق بود: ' + (result.error?.message || 'پاسخ خالی از سرور'));
+      updated = mapPermitRow(Array.isArray(result.data) ? result.data[0] : result.data);
+    } else {
+      updated = { ...permit, status: 'draft', approved_by: null, approved_at: null, updated_at: new Date().toISOString() };
+    }
+    const nextSnap: HseDatabaseSnapshot = {
+      ...snapshot,
+      permits: snapshot.permits.map((p) => p.id === permitId ? updated : p),
+      auditEvents: appendAudit(snapshot, 'بازگرداندن مجوز برای اصلاح', 'permit', permitId, reason.trim()),
+    };
+    await persistSnapshot(nextSnap);
+    showToast('success', 'مجوز ' + permit.code + ' برای اصلاح بازگردانده شد.');
+  };
+
   const transitionPermitStatus: HseContextValue['transitionPermitStatus'] = async (permitId, nextStatus, closureNotes) => {
     const user = requireUser();
     const permit = snapshot.permits.find((p) => p.id === permitId);
@@ -2009,6 +2099,8 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     upsertRiskAssessment,
     updateRiskBands,
     createPermit,
+    updatePermit,
+    returnPermitForRevision,
     transitionPermitStatus,
     syncLocalPermitToCloud,
     createIncident,
