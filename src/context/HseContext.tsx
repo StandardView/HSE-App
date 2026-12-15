@@ -875,7 +875,7 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       let findingRows: any[] = [];
       let responseRows: any[] = [];
       try {
-        findingRows = await Promise.all(newFindings.map(async (finding) => {
+        const findingUploadResults = await Promise.allSettled(newFindings.map(async (finding) => {
           const photoPath = await uploadEvidence(sb, snapshot.organization.id, 'finding', finding.id, finding.photo_data_url);
           if (photoPath) uploadedEvidencePaths.push(photoPath);
           return {
@@ -888,7 +888,10 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             created_at: finding.created_at, updated_at: finding.updated_at,
           };
         }));
-        responseRows = await Promise.all(newResponses.map(async (response) => {
+        const findingUploadFailure = findingUploadResults.find((result) => result.status === 'rejected');
+        if (findingUploadFailure?.status === 'rejected') throw findingUploadFailure.reason;
+        findingRows = findingUploadResults.map((result) => result.status === 'fulfilled' ? result.value : null);
+        const responseUploadResults = await Promise.allSettled(newResponses.map(async (response) => {
           const photoPath = await uploadEvidence(sb, snapshot.organization.id, 'inspection-response', response.id, response.photo_data_url);
           if (photoPath) uploadedEvidencePaths.push(photoPath);
           return {
@@ -898,6 +901,9 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             created_by: user.id, created_at: response.created_at, updated_at: response.updated_at,
           };
         }));
+        const responseUploadFailure = responseUploadResults.find((result) => result.status === 'rejected');
+        if (responseUploadFailure?.status === 'rejected') throw responseUploadFailure.reason;
+        responseRows = responseUploadResults.map((result) => result.status === 'fulfilled' ? result.value : null);
         const inspectionRow = {
           id: newInsp.id, organization_id: newInsp.organization_id, code: newInsp.code,
           template_id: newInsp.template_id || null, title: newInsp.title, schedule_type: newInsp.schedule_type,
