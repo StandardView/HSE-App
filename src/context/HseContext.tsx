@@ -174,6 +174,7 @@ interface HseContextValue {
     submitImmediately: boolean;
   }) => Promise<PermitToWork>;
   transitionPermitStatus: (permitId: string, nextStatus: PermitStatus, closureNotes?: string) => Promise<void>;
+  syncLocalPermitToCloud: (permitId: string) => Promise<void>;
   createIncident: (input: {
     incidentType: Incident['incident_type'];
     occurredAt: string;
@@ -507,6 +508,11 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         created_at: i.created_at,
       }));
       const remotePermits: PermitToWork[] = (permitsResult.data || []).map(mapPermitRow);
+      const remotePermitIds = new Set(remotePermits.map((permit) => permit.id));
+      // Preserve legacy Production permits that were previously stored only in this browser.
+      const localOnlyPermits = snapshot.permits
+        .filter((permit) => permit.organization_id === profile.organization_id && !remotePermitIds.has(permit.id))
+        .map((permit) => ({ ...permit, sync_state: 'pending_sync' as const }));
 
       const remoteSnapshot: HseDatabaseSnapshot = {
         ...snapshot,
@@ -534,7 +540,7 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         users: remoteUsers,
         assets: remoteAssets,
         assetInspections: remoteAssetInspections,
-        permits: remotePermits,
+        permits: [...remotePermits, ...localOnlyPermits],
       };
 
       await saveSnapshotToIdb('production', remoteSnapshot);
@@ -1488,6 +1494,9 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const user = requireUser();
     const permit = snapshot.permits.find((p) => p.id === permitId);
     if (!permit || permit.organization_id !== snapshot.organization.id) throw new Error('مجوز کار در سازمان جاری یافت نشد.');
+    if (environment === 'production' && permit.sync_state !== 'synced') {
+      throw new Error('این مجوز قبلاً فقط در حافظه مرورگر ذخیره شده است. ابتدا آن را به پایگاه داده مرکزی منتقل کنید.');
+    }
     const isOwner = permit.created_by === user.id || permit.supervisor_id === user.id;
     if (!canTransitionPermitStatus(permit.status, nextStatus, user.role, effectiveOnline, isOwner)) {
       throw new Error('این تغییر وضعیت با نقش کاربر، وضعیت فعلی مجوز یا شرایط اتصال مجاز نیست.');
@@ -1526,6 +1535,33 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
     await persistSnapshot(nextSnap);
     showToast('success', `وضعیت مجوز ${permit.code} به «${nextStatus}» تغییر یافت.`);
+  };
+
+  const syncLocalPermitToCloud: HseContextValue['syncLocalPermitToCloud'] = async (permitId) => {
+    const user = requireUser();
+    if (environment !== 'production') throw new Error('انتقال مجوز محلی فقط در محیط عملیاتی کاربرد دارد.');
+    if (!effectiveOnline) throw new Error('برای انتقال مجوز به پایگاه داده مرکزی اتصال اینترنت لازم است.');
+    const permit = snapshot.permits.find((item) => item.id === permitId && item.organization_id === snapshot.organization.id);
+    if (!permit) throw new Error('مجوز محلی در سازمان جاری یافت نشد.');
+    if (permit.sync_state === 'synced') return;
+    if (permit.created_by !== user.id || permit.supervisor_id !== user.id) {
+      throw new Error('برای انتقال این مجوز، باید با همان حسابی وارد شوید که درخواست را ثبت کرده است.');
+    }
+    const sb = getSupabaseClient();
+    if (!sb) throw new Error('اتصال Supabase برای انتقال مجوز تنظیم نشده است.');
+    const { data, error } = await sb.from('permits').insert({
+      ...permit,
+      updated_by: user.id,
+    }).select('*').single();
+    if (error || !data) throw new Error(`انتقال مجوز به پایگاه داده مرکزی ناموفق بود: ${error?.message || 'پاسخ خالی از سرور'}`);
+    const savedPermit = mapPermitRow(data);
+    const nextSnap: HseDatabaseSnapshot = {
+      ...snapshot,
+      permits: snapshot.permits.map((item) => item.id === permitId ? savedPermit : item),
+      auditEvents: appendAudit(snapshot, 'انتقال مجوز محلی به پایگاه داده مرکزی', 'permit', permitId, permit.code),
+    };
+    await persistSnapshot(nextSnap);
+    showToast('success', `مجوز ${permit.code} به پایگاه داده مرکزی منتقل شد.`);
   };
 
   // Module G: Incidents
@@ -1975,6 +2011,7 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     updateRiskBands,
     createPermit,
     transitionPermitStatus,
+    syncLocalPermitToCloud,
     createIncident,
     updateIncident,
     addLocation,
