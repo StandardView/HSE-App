@@ -49,6 +49,7 @@ import {
 } from '../services/permissions';
 import { getSupabaseClient } from '../services/supabaseClient';
 import { loadCloudOperationalData, signedEvidenceUrl, uploadEvidence, writeCloudAuditEvent } from '../services/hseCloud';
+import { mergeCloudAndLocal } from '../services/cloudMerge';
 import { useOnlineStatus } from '../hooks/usePWAInstall';
 
 export type ModuleRoute =
@@ -256,18 +257,6 @@ function mapPermitRow(row: any): PermitToWork {
     created_at: row.created_at,
     updated_at: row.updated_at,
   };
-}
-
-function mergeCloudAndLocal<T extends { id: string; organization_id: string; sync_state?: SyncState }>(
-  remote: T[],
-  local: T[],
-  organizationId: string
-): T[] {
-  const remoteIds = new Set(remote.map((row) => row.id));
-  const localOnly = local
-    .filter((row) => row.organization_id === organizationId && !remoteIds.has(row.id))
-    .map((row) => ({ ...row, sync_state: 'sync_failed' as const }));
-  return [...remote, ...localOnly];
 }
 
 export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
