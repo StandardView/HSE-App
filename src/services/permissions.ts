@@ -32,8 +32,26 @@ export function canVerifyAndCloseFinding(role: UserRole, isOnline: boolean): boo
 }
 
 export function canApprovePermit(role: UserRole, isOnline: boolean): boolean {
-  // Rule: Only authorized HSE staff can approve permits, and NEVER offline
-  return (role === 'hse_manager' || role === 'hse_officer') && isOnline;
+  // Permit approval is an HSE authority; super_admin is included explicitly.
+  return (role === 'super_admin' || role === 'hse_manager' || role === 'hse_officer') && isOnline;
+}
+
+export function canTransitionPermitStatus(
+  current: PermitStatus,
+  next: PermitStatus,
+  role: UserRole,
+  isOnline: boolean,
+  isOwner: boolean
+): boolean {
+  const isHse = role === 'super_admin' || role === 'hse_manager' || role === 'hse_officer';
+  if (current === 'draft' && next === 'submitted') return isOwner || isHse;
+  if (current === 'submitted' && next === 'under_review') return isHse && isOnline;
+  if (current === 'under_review' && (next === 'approved' || next === 'rejected')) return canApprovePermit(role, isOnline);
+  if (current === 'approved' && next === 'active') return canApprovePermit(role, isOnline);
+  if (current === 'active' && next === 'suspended') return canApprovePermit(role, isOnline);
+  if (current === 'suspended' && next === 'active') return canApprovePermit(role, isOnline);
+  if ((current === 'active' || current === 'suspended') && next === 'completed') return isOnline && (isOwner || isHse);
+  return false;
 }
 
 export function canManageSystemAdmin(role: UserRole): boolean {
