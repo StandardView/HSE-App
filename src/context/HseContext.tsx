@@ -38,7 +38,6 @@ import {
   updateSyncOperation,
 } from '../services/indexedDb';
 import {
-  canApprovePermit,
   canTransitionPermitStatus,
   canCreateInspection,
   canManageAssetsAndRisks,
