@@ -367,7 +367,7 @@ export const FindingsModule: React.FC = () => {
               />
             ) : (
               <>
-                <div className="hidden md:block overflow-x-auto">
+                <div className="hidden lg:block overflow-x-auto">
                   <table className="w-full text-[13px] text-right">
                     <thead className={UI_TABLE_THEAD}>
                       <tr>
@@ -439,7 +439,7 @@ export const FindingsModule: React.FC = () => {
                 </div>
 
                 {/* Mobile Cards */}
-                <div className="md:hidden divide-y divide-[#EDF1F5] dark:divide-slate-800">
+                <div className="lg:hidden divide-y divide-[#EDF1F5] dark:divide-slate-800">
                   {paginatedFindings.map((f) => {
                     const dept = snapshot.departments.find((d) => d.id === f.department_id);
                     const loc = snapshot.locations.find((l) => l.id === f.location_id);
@@ -508,7 +508,7 @@ export const FindingsModule: React.FC = () => {
             />
           ) : (
             <>
-              <div className="hidden md:block overflow-x-auto">
+              <div className="hidden lg:block overflow-x-auto">
                 <table className="w-full text-[13px] text-right">
                   <thead className={UI_TABLE_THEAD}>
                     <tr>
@@ -604,7 +604,7 @@ export const FindingsModule: React.FC = () => {
               </div>
 
               {/* Mobile CAPA Cards */}
-              <div className="md:hidden divide-y divide-[#EDF1F5] dark:divide-slate-800">
+              <div className="lg:hidden divide-y divide-[#EDF1F5] dark:divide-slate-800">
                 {paginatedCapas.map((ca) => {
                   const dept = snapshot.departments.find((d) => d.id === ca.department_id);
                   const resp = snapshot.users.find((u) => u.id === ca.assigned_to);
