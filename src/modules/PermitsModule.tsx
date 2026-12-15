@@ -13,6 +13,7 @@ import { useHse } from '../context/HseContext';
 import type { PermitStatus, PermitToWork, PermitType } from '../types/hse';
 import {
   canApprovePermit,
+  canTransitionPermitStatus,
   PERMIT_STATUS_LABELS,
   PERMIT_TYPE_LABELS,
 } from '../services/permissions';
@@ -98,7 +99,11 @@ export const PermitsModule: React.FC = () => {
     [selectedPermit, snapshot.permits]
   );
 
-  const canApprove = currentUser ? canApprovePermit(currentUser.role, effectiveOnline) : false;
+  const canTransition = (nextStatus: PermitStatus): boolean => {
+    if (!activePermit || !currentUser) return false;
+    const isOwner = activePermit.created_by === currentUser.id || activePermit.supervisor_id === currentUser.id;
+    return canTransitionPermitStatus(activePermit.status, nextStatus, currentUser.role, effectiveOnline, isOwner);
+  };
   const hasFilters = search.trim() !== '' || statusFilter !== 'all';
 
   const resetFilters = () => {
@@ -417,6 +422,7 @@ export const PermitsModule: React.FC = () => {
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
+                  disabled={!canTransition('submitted')}
                   onClick={() => handleTransition('submitted')}
                   className={UI_BTN_SECONDARY}
                 >
@@ -424,6 +430,7 @@ export const PermitsModule: React.FC = () => {
                 </button>
                 <button
                   type="button"
+                  disabled={!canTransition('under_review')}
                   onClick={() => handleTransition('under_review')}
                   className={UI_BTN_SECONDARY}
                 >
@@ -431,9 +438,9 @@ export const PermitsModule: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  disabled={!canApprove}
+                  disabled={!canTransition('approved')}
                   onClick={() => handleTransition('approved')}
-                  title={canApprove ? 'تایید مجوز' : 'تایید نهایی مجوز فقط در حالت آنلاین و توسط تیم HSE مجاز است'}
+                  title={canTransition('approved') ? 'تایید مجوز' : 'تایید نهایی فقط پس از بررسی HSE و در حالت آنلاین مجاز است'}
                   className={UI_BTN_PRIMARY}
                 >
                   <CheckCircle className="w-3.5 h-3.5" />
@@ -441,7 +448,7 @@ export const PermitsModule: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  disabled={!canApprove}
+                  disabled={!canTransition('active')}
                   onClick={() => handleTransition('active')}
                   className={UI_BTN_SUCCESS}
                 >
@@ -449,6 +456,7 @@ export const PermitsModule: React.FC = () => {
                 </button>
                 <button
                   type="button"
+                  disabled={!canTransition('completed')}
                   onClick={() => handleTransition('completed')}
                   className={UI_BTN_NAVY}
                 >
@@ -456,7 +464,7 @@ export const PermitsModule: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  disabled={!canApprove}
+                  disabled={!canTransition('suspended')}
                   onClick={() => handleTransition('suspended')}
                   className={UI_BTN_WARNING}
                 >
@@ -464,7 +472,7 @@ export const PermitsModule: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  disabled={!canApprove}
+                  disabled={!canTransition('rejected')}
                   onClick={() => handleTransition('rejected')}
                   className={UI_BTN_DANGER}
                 >
