@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+const migration = read('../supabase/migrations/202612160003_production_security_integrity.sql');
+const rls = read('../supabase/rls.sql');
+const edge = read('../supabase/functions/manage-user/index.ts');
+const context = read('../src/context/HseContext.tsx');
+const cloud = read('../src/services/hseCloud.ts');
+const backupUi = read('../src/modules/ReportsBackupModule.tsx');
+
+assert.match(migration, /REVOKE ALL ON FUNCTION public\.current_profile\(\) FROM PUBLIC, anon/i);
+assert.match(migration, /REVOKE ALL ON FUNCTION public\.update_permit/i);
+assert.match(migration, /record_asset_inspection_bundle/i);
+assert.match(migration, /actor_id = \(public\.current_profile\(\)\)\.id/i);
+assert.match(migration, /status = 'open'/i);
+assert.match(migration, /reported_by = \(public\.current_profile\(\)\)\.id/i);
+assert.match(migration, /department_id = \(public\.current_profile\(\)\)\.department_id/i);
+assert.match(migration, /file_size_limit = 5242880/i);
+
+assert.match(edge, /auth\.getUser\(token\)/);
+assert.match(edge, /actor\.role !== "super_admin"/);
+assert.match(edge, /inviteUserByEmail/);
+assert.match(edge, /admin\.auth\.admin\.updateUserById/);
+assert.match(edge, /last active Super Admin/i);
+
+assert.match(context, /functions\.invoke\('manage-user'/);
+assert.match(context, /rpc\('record_asset_inspection_bundle'/);
+assert.match(context, /بازیابی بکاپ در Production غیرفعال است/);
+assert.match(cloud, /\.range\(offset, end\)/);
+assert.match(backupUi, /disabled=\{!snapshot\.organization\.is_demo\}/);
+
+assert.match(rls, /SET search_path = pg_catalog, public, pg_temp/);
+assert.match(rls, /5242880/);
+console.log('Production security/integrity source-contract checks passed.');
