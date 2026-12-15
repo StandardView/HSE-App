@@ -70,47 +70,53 @@ export interface CloudOperationalData {
   auditEvents: AuditEvent[];
 }
 
+async function fetchAllRows(
+  buildQuery: () => any,
+  maxRows = Number.POSITIVE_INFINITY,
+  pageSize = 1000
+): Promise<any[]> {
+  const rows: any[] = [];
+  for (let offset = 0; offset < maxRows; offset += pageSize) {
+    const end = Math.min(offset + pageSize - 1, maxRows - 1);
+    const { data, error } = await buildQuery().range(offset, end);
+    if (error) throw new Error(`دریافت اطلاعات از پایگاه داده مرکزی ناموفق بود: ${error.message || 'خطای نامشخص سرور'}`);
+    const page = Array.isArray(data) ? data : [];
+    rows.push(...page);
+    if (page.length < pageSize || rows.length >= maxRows) break;
+  }
+  return rows;
+}
+
 export async function loadCloudOperationalData(
   sb: SupabaseLike,
   organizationId: string,
   role: UserRole
 ): Promise<CloudOperationalData> {
   const [
-    templatesResult,
-    itemsResult,
-    inspectionsResult,
-    responsesResult,
-    findingsResult,
-    actionsResult,
-    risksResult,
-    incidentsResult,
-    notificationsResult,
-    auditResult,
+    templatesRows,
+    itemsRows,
+    inspectionsRows,
+    responsesRows,
+    findingsRows,
+    actionsRows,
+    risksRows,
+    incidentsRows,
+    notificationsRows,
+    auditRows,
   ] = await Promise.all([
-    sb.from('inspection_templates').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false }),
-    sb.from('inspection_items').select('*').eq('organization_id', organizationId).order('sort_order', { ascending: true }),
-    sb.from('inspections').select('*').eq('organization_id', organizationId).order('scheduled_date', { ascending: false }),
-    sb.from('inspection_responses').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false }),
-    sb.from('findings').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false }),
-    sb.from('corrective_actions').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false }),
-    sb.from('risk_assessments').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false }),
-    sb.from('incidents').select('*').eq('organization_id', organizationId).order('occurred_at', { ascending: false }),
-    sb.from('notifications').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false }),
+    fetchAllRows(() => sb.from('inspection_templates').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false })),
+    fetchAllRows(() => sb.from('inspection_items').select('*').eq('organization_id', organizationId).order('sort_order', { ascending: true })),
+    fetchAllRows(() => sb.from('inspections').select('*').eq('organization_id', organizationId).order('scheduled_date', { ascending: false })),
+    fetchAllRows(() => sb.from('inspection_responses').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false })),
+    fetchAllRows(() => sb.from('findings').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false })),
+    fetchAllRows(() => sb.from('corrective_actions').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false })),
+    fetchAllRows(() => sb.from('risk_assessments').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false })),
+    fetchAllRows(() => sb.from('incidents').select('*').eq('organization_id', organizationId).order('occurred_at', { ascending: false })),
+    fetchAllRows(() => sb.from('notifications').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false })),
     ['super_admin', 'hse_manager', 'hse_officer'].includes(role)
-      ? sb.from('audit_events').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false }).limit(500)
-      : Promise.resolve({ data: [], error: null }),
+      ? fetchAllRows(() => sb.from('audit_events').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false }), 500)
+      : Promise.resolve([]),
   ]);
-
-  const templatesRows = unwrap(templatesResult, 'دریافت قالب‌های بازرسی ناموفق بود');
-  const itemsRows = unwrap(itemsResult, 'دریافت آیتم‌های چک‌لیست ناموفق بود');
-  const inspectionsRows = unwrap(inspectionsResult, 'دریافت بازرسی‌ها ناموفق بود');
-  const responsesRows = unwrap(responsesResult, 'دریافت پاسخ‌های بازرسی ناموفق بود');
-  const findingsRows = unwrap(findingsResult, 'دریافت یافته‌ها ناموفق بود');
-  const actionsRows = unwrap(actionsResult, 'دریافت اقدامات اصلاحی ناموفق بود');
-  const risksRows = unwrap(risksResult, 'دریافت ارزیابی‌های ریسک ناموفق بود');
-  const incidentsRows = unwrap(incidentsResult, 'دریافت گزارش حوادث ناموفق بود');
-  const notificationsRows = unwrap(notificationsResult, 'دریافت اعلان‌ها ناموفق بود');
-  const auditRows = unwrap(auditResult, 'دریافت سوابق ممیزی ناموفق بود');
 
   const itemsByTemplate = new Map<string, any[]>();
   for (const item of itemsRows as any[]) {
