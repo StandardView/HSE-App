@@ -67,7 +67,7 @@ export const InspectionsModule: React.FC = () => {
   const [locId, setLocId] = useState(snapshot.locations[0]?.id || '');
   const [notes, setNotes] = useState('');
   const [answers, setAnswers] = useState<
-    Record<string, { result: ChecklistResult; comment: string; photoDataUrl?: string; photoSizeKb?: number }>
+    Record<string, { result: ChecklistResult; comment: string; answered: boolean; photoDataUrl?: string; photoSizeKb?: number }>
   >({});
   const [submitting, setSubmitting] = useState(false);
 
@@ -124,8 +124,9 @@ export const InspectionsModule: React.FC = () => {
       setAnswers((prev) => ({
         ...prev,
         [itemId]: {
-          result: prev[itemId]?.result || 'conforming',
+          result: prev[itemId]?.result || 'not_inspected',
           comment: prev[itemId]?.comment || '',
+          answered: prev[itemId]?.answered || false,
           photoDataUrl: compressed.dataUrl,
           photoSizeKb: compressed.sizeKb,
         },
@@ -139,6 +140,10 @@ export const InspectionsModule: React.FC = () => {
   const handleSubmitInspection = async (asDraft: boolean) => {
     if (!activeTemplate) {
       showToast('error', 'ابتدا یک قالب چک‌لیست انتخاب یا ایجاد کنید.');
+      return;
+    }
+    if (!asDraft && checklistCounts.pending > 0) {
+      showToast('warning', `${toPersianDigits(checklistCounts.pending)} آیتم هنوز تعیین تکلیف نشده است. برای هر آیتم یک وضعیت انتخاب کنید یا آن را صریحاً «بازرسی نشده» ثبت کنید.`);
       return;
     }
     setSubmitting(true);
@@ -226,14 +231,17 @@ export const InspectionsModule: React.FC = () => {
     let nonConf = 0;
     let na = 0;
     let pending = 0;
+    let notInspected = 0;
     for (const item of items) {
-      const r = answers[item.id]?.result || 'not_inspected';
-      if (r === 'conforming') conf++;
+      const answer = answers[item.id];
+      const r = answer?.result || 'not_inspected';
+      if (!answer?.answered) pending++;
+      else if (r === 'conforming') conf++;
       else if (r === 'non_conforming') nonConf++;
       else if (r === 'not_applicable') na++;
-      else pending++;
+      else if (r === 'not_inspected') notInspected++;
     }
-    return { total: items.length, conf, nonConf, na, pending };
+    return { total: items.length, conf, nonConf, na, pending, notInspected };
   }, [activeTemplate, answers]);
 
   return (
@@ -413,7 +421,7 @@ export const InspectionsModule: React.FC = () => {
             ) : (
               <>
                 {/* Desktop Table */}
-                <div className="hidden md:block overflow-x-auto">
+                <div className="hidden lg:block overflow-x-auto">
                   <table className="w-full text-[13px] text-right">
                     <thead className={UI_TABLE_THEAD}>
                       <tr>
@@ -476,7 +484,7 @@ export const InspectionsModule: React.FC = () => {
                 </div>
 
                 {/* Mobile Structured Record Cards */}
-                <div className="md:hidden divide-y divide-[#EDF1F5] dark:divide-slate-800">
+                <div className="lg:hidden divide-y divide-[#EDF1F5] dark:divide-slate-800">
                   {paginatedInspections.map((insp) => {
                     const dept = snapshot.departments.find((d) => d.id === insp.department_id);
                     const loc = snapshot.locations.find((l) => l.id === insp.location_id);
@@ -595,11 +603,19 @@ export const InspectionsModule: React.FC = () => {
                 عدم انطباق: {toPersianDigits(checklistCounts.nonConf)}
               </span>
               <span className="text-[#64748B]">
-                باقی‌مانده: {toPersianDigits(checklistCounts.pending)}
+                تعیین‌تکلیف‌نشده: {toPersianDigits(checklistCounts.pending)}
+              </span>
+              <span className="text-[#64748B]">
+                بازرسی‌نشده: {toPersianDigits(checklistCounts.notInspected)}
               </span>
             </div>
           </div>
 
+          {checklistCounts.pending > 0 && (
+            <div role="status" className="rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+              برای ثبت نهایی، وضعیت تمام آیتم‌ها باید مشخص شود. «بازرسی نشده» نیز یک انتخاب صریح و قابل ثبت است.
+            </div>
+          )}
           <div className="divide-y divide-[#E2E8F0] dark:divide-slate-800 border border-[#E2E8F0] dark:border-slate-800 rounded-xl overflow-hidden">
             {activeTemplate?.items.map((item, idx) => {
               const current = answers[item.id]?.result || 'not_inspected';
@@ -621,7 +637,7 @@ export const InspectionsModule: React.FC = () => {
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {(['conforming', 'non_conforming', 'not_applicable', 'not_inspected'] as ChecklistResult[]).map(
                       (choice) => {
-                        const selected = current === choice;
+                        const selected = Boolean(answers[item.id]?.answered) && current === choice;
                         const activeCls =
                           choice === 'conforming'
                             ? 'bg-[#16A34A] text-white border-[#15803D]'
@@ -637,7 +653,7 @@ export const InspectionsModule: React.FC = () => {
                             onClick={() =>
                               setAnswers((prev) => ({
                                 ...prev,
-                                [item.id]: { ...prev[item.id], result: choice, comment: prev[item.id]?.comment || '' },
+                                [item.id]: { ...prev[item.id], result: choice, comment: prev[item.id]?.comment || '', answered: true },
                               }))
                             }
                             className={`min-h-[44px] px-3 py-2 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
@@ -663,6 +679,7 @@ export const InspectionsModule: React.FC = () => {
                           [item.id]: {
                             result: prev[item.id]?.result || 'not_inspected',
                             comment: e.target.value,
+                            answered: prev[item.id]?.answered || false,
                             photoDataUrl: prev[item.id]?.photoDataUrl,
                             photoSizeKb: prev[item.id]?.photoSizeKb,
                           },

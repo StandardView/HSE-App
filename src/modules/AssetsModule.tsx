@@ -530,7 +530,7 @@ export const AssetsModule: React.FC = () => {
           />
         ) : (
           <>
-            <div className="hidden md:block overflow-x-auto">
+            <div className="hidden lg:block overflow-x-auto">
               <table className="w-full text-[13px] text-right">
                 <thead className={UI_TABLE_THEAD}>
                   <tr>
@@ -589,7 +589,7 @@ export const AssetsModule: React.FC = () => {
             </div>
 
             {/* Mobile Cards */}
-            <div className="md:hidden divide-y divide-[#EDF1F5] dark:divide-slate-800">
+            <div className="lg:hidden divide-y divide-[#EDF1F5] dark:divide-slate-800">
               {paginatedAssets.map((ast) => {
                 const loc = snapshot.locations.find((l) => l.id === ast.location_id);
                 const badgeMeta = getAssetStatusBadgeMeta(ast.status);
