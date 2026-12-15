@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx tests/verify_hse.ts && tsx tests/verify_batch_qr.ts && tsx tests/verify_analytics.ts && tsx tests/verify_permit_datetime.ts && tsx tests/verify_cloud_sync_state.ts"
+    "test": "tsx tests/verify_hse.ts && tsx tests/verify_batch_qr.ts && tsx tests/verify_analytics.ts && tsx tests/verify_permit_datetime.ts && tsx tests/verify_cloud_sync_state.ts && tsx tests/verify_finding_photo_path.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
