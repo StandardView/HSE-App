@@ -1498,6 +1498,7 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const user = requireUser();
     const permit = snapshot.permits.find((p) => p.id === permitId && p.organization_id === snapshot.organization.id);
     if (!permit) throw new Error('مجوز کار در سازمان جاری یافت نشد.');
+    if (permit.updated_at !== expectedUpdatedAt) throw new Error('این مجوز توسط کاربر دیگری تغییر کرده است. صفحه را تازه‌سازی و اطلاعات جدید را بررسی کنید.');
     const isOwner = permit.created_by === user.id || permit.supervisor_id === user.id;
     const isHse = ['super_admin', 'hse_manager', 'hse_officer'].includes(user.role);
     if (permit.status === 'draft' ? !isOwner : !(isHse && ['submitted', 'under_review'].includes(permit.status))) {
@@ -1556,6 +1557,7 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const user = requireUser();
     const permit = snapshot.permits.find((p) => p.id === permitId && p.organization_id === snapshot.organization.id);
     if (!permit) throw new Error('مجوز کار یافت نشد.');
+    if (environment === 'production' && permit.sync_state !== 'synced') throw new Error('ابتدا مجوز محلی را به پایگاه داده مرکزی منتقل کنید.');
     if (!['super_admin', 'hse_manager', 'hse_officer'].includes(user.role)
       || !['submitted', 'under_review'].includes(permit.status)) throw new Error('فقط تیم HSE می‌تواند مجوز در حال بررسی را برای اصلاح بازگرداند.');
     if (!reason.trim()) throw new Error('دلیل بازگشت برای اصلاح الزامی است.');
