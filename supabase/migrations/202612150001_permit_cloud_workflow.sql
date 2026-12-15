@@ -145,3 +145,128 @@ GRANT EXECUTE ON FUNCTION public.transition_permit_status(UUID, TEXT, TEXT) TO a
 
 COMMENT ON FUNCTION public.transition_permit_status(UUID, TEXT, TEXT)
 IS 'Atomically validates, updates, and audits Permit to Work status transitions for the authenticated organization profile.';
+
+CREATE OR REPLACE FUNCTION public.import_legacy_permit(p_permit JSONB)
+RETURNS public.permits
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $
+DECLARE
+  v_profile public.profiles%ROWTYPE;
+  v_permit public.permits%ROWTYPE;
+  v_status TEXT;
+  v_approved_by UUID;
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'Authentication required.' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT *
+    INTO v_profile
+    FROM public.profiles
+   WHERE auth_user_id = auth.uid()
+     AND status = 'active'
+   LIMIT 1;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Active organization profile not found.' USING ERRCODE = '42501';
+  END IF;
+
+  IF p_permit IS NULL OR jsonb_typeof(p_permit) <> 'object' THEN
+    RAISE EXCEPTION 'A permit object is required.' USING ERRCODE = '22023';
+  END IF;
+
+  IF NULLIF(p_permit->>'created_by', '')::UUID IS DISTINCT FROM v_profile.id
+     OR NULLIF(p_permit->>'supervisor_id', '')::UUID IS DISTINCT FROM v_profile.id THEN
+    RAISE EXCEPTION 'Only the original permit requester can import this local record.' USING ERRCODE = '42501';
+  END IF;
+
+  v_status := p_permit->>'status';
+  IF v_status NOT IN (
+    'draft', 'submitted', 'under_review', 'approved', 'active',
+    'completed', 'suspended', 'rejected', 'expired'
+  ) THEN
+    RAISE EXCEPTION 'Invalid legacy permit status.' USING ERRCODE = '22023';
+  END IF;
+
+  IF v_status NOT IN ('draft', 'submitted')
+     AND v_profile.role NOT IN ('super_admin', 'hse_manager', 'hse_officer') THEN
+    RAISE EXCEPTION 'HSE authority is required to import a permit already in review or a later state.' USING ERRCODE = '42501';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.locations
+     WHERE id = NULLIF(p_permit->>'location_id', '')::UUID
+       AND organization_id = v_profile.organization_id
+  ) OR NOT EXISTS (
+    SELECT 1 FROM public.departments
+     WHERE id = NULLIF(p_permit->>'department_id', '')::UUID
+       AND organization_id = v_profile.organization_id
+  ) THEN
+    RAISE EXCEPTION 'Permit location or department is outside the active organization.' USING ERRCODE = '42501';
+  END IF;
+
+  v_approved_by := NULLIF(p_permit->>'approved_by', '')::UUID;
+  IF v_approved_by IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM public.profiles
+     WHERE id = v_approved_by
+       AND organization_id = v_profile.organization_id
+  ) THEN
+    RAISE EXCEPTION 'Permit approver is outside the active organization.' USING ERRCODE = '42501';
+  END IF;
+
+  INSERT INTO public.permits (
+    id, organization_id, code, permit_type, work_description,
+    location_id, department_id, supervisor_id, start_time, end_time,
+    hazards, precautions, ppe_required, approved_by, approved_at,
+    closed_at, closure_notes, status, created_by, updated_by, created_at, updated_at
+  ) VALUES (
+    (p_permit->>'id')::UUID,
+    v_profile.organization_id,
+    p_permit->>'code',
+    p_permit->>'permit_type',
+    p_permit->>'work_description',
+    (p_permit->>'location_id')::UUID,
+    (p_permit->>'department_id')::UUID,
+    v_profile.id,
+    (p_permit->>'start_time')::TIMESTAMPTZ,
+    (p_permit->>'end_time')::TIMESTAMPTZ,
+    COALESCE(p_permit->'hazards', '[]'::JSONB),
+    COALESCE(p_permit->'precautions', '[]'::JSONB),
+    COALESCE(p_permit->'ppe_required', '[]'::JSONB),
+    CASE WHEN v_status IN ('approved', 'active') THEN COALESCE(v_approved_by, v_profile.id) ELSE v_approved_by END,
+    CASE WHEN v_status IN ('approved', 'active') THEN COALESCE(NULLIF(p_permit->>'approved_at', '')::TIMESTAMPTZ, now()) ELSE NULLIF(p_permit->>'approved_at', '')::TIMESTAMPTZ END,
+    NULLIF(p_permit->>'closed_at', '')::TIMESTAMPTZ,
+    COALESCE(p_permit->>'closure_notes', ''),
+    v_status,
+    v_profile.id,
+    v_profile.id,
+    COALESCE(NULLIF(p_permit->>'created_at', '')::TIMESTAMPTZ, now()),
+    now()
+  )
+  RETURNING * INTO v_permit;
+
+  INSERT INTO public.audit_events (
+    organization_id, actor_id, actor_name, actor_role,
+    action, entity_type, entity_id, details
+  ) VALUES (
+    v_profile.organization_id,
+    v_profile.id,
+    v_profile.full_name,
+    v_profile.role,
+    'انتقال مجوز محلی قدیمی به پایگاه داده مرکزی',
+    'permit',
+    v_permit.id,
+    jsonb_build_object('permit_code', v_permit.code, 'imported_status', v_permit.status)
+  );
+
+  RETURN v_permit;
+END;
+$;
+
+REVOKE ALL ON FUNCTION public.import_legacy_permit(JSONB) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.import_legacy_permit(JSONB) TO authenticated;
+
+COMMENT ON FUNCTION public.import_legacy_permit(JSONB)
+IS 'Imports a legacy browser-only permit for its original requester; HSE authority is required when importing a record beyond draft/submitted.';
