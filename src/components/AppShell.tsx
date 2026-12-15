@@ -90,6 +90,15 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     setMobileMenuOpen(false);
   };
 
+  const canSwitchEnvironment = currentUser?.role === 'super_admin' && activeRoute === 'admin';
+  const handleEnvironmentSwitch = (target: 'demo' | 'production') => {
+    if (target === environment) return;
+    const warning = target === 'production'
+      ? 'با تغییر به محیط عملیاتی، نشست فعلی بسته می‌شود و باید با حساب سازمانی مجاز وارد شوید. داده‌های دمو و عملیاتی جدا هستند. ادامه می‌دهید؟'
+      : 'با تغییر به محیط آزمایشی، نشست فعلی تغییر می‌کند و داده‌های دمو نمایش داده می‌شوند. داده‌های عملیاتی حذف یا جابه‌جا نمی‌شوند. ادامه می‌دهید؟';
+    if (window.confirm(warning)) void switchEnvironment(target);
+  };
+
   const userInitials = currentUser?.full_name
     ? currentUser.full_name
         .split(' ')
@@ -415,10 +424,11 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               </label>
             )}
 
+            {canSwitchEnvironment && (
             <div className="flex items-center gap-0.5 p-0.5 bg-slate-200/70 dark:bg-slate-800 rounded-lg border border-[#E2E8F0] dark:border-slate-700">
               <button
                 type="button"
-                onClick={() => switchEnvironment('demo')}
+                onClick={() => handleEnvironmentSwitch('demo')}
                 className={`px-2.5 py-1 rounded-md text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
                   environment === 'demo'
                     ? 'bg-white dark:bg-slate-900 text-[#14243A] dark:text-slate-100 shadow-xs'
@@ -429,7 +439,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               </button>
               <button
                 type="button"
-                onClick={() => switchEnvironment('production')}
+                onClick={() => handleEnvironmentSwitch('production')}
                 className={`px-2.5 py-1 rounded-md text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
                   environment === 'production'
                     ? 'bg-white dark:bg-slate-900 text-[#14243A] dark:text-slate-100 shadow-xs'
@@ -439,6 +449,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                 {productionVerified ? 'PRODUCTION' : 'راه‌اندازی عملیاتی'}
               </button>
             </div>
+            )}
           </div>
         </div>
 
@@ -472,27 +483,24 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         className="no-print lg:hidden fixed bottom-0 left-0 right-0 z-30 h-16 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-[#E2E8F0] dark:border-slate-800 grid grid-cols-5 items-center"
         aria-label="منوی سریع موبایل"
       >
-        {(['dashboard', 'inspections', 'findings', 'assets', 'permits'] as ModuleRoute[])
+        {(['dashboard', 'inspections', 'findings', 'permits'] as ModuleRoute[])
           .map((id) => NAV_ITEMS.find((n) => n.id === id)!)
           .map((item) => {
-          const Icon = item.icon;
-          const active = activeRoute === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => handleRoute(item.id)}
-              className={`flex flex-col items-center justify-center min-h-[48px] gap-1 transition-colors ${
-                active
-                  ? 'text-[#2563EB] dark:text-blue-400 font-semibold'
-                  : 'text-[#64748B] dark:text-slate-400'
-              }`}
-            >
-              <Icon className="w-5 h-5" />
-              <span className="text-[10px] leading-none">{item.shortLabel}</span>
-            </button>
-          );
-        })}
+            const Icon = item.icon;
+            const active = activeRoute === item.id;
+            return (
+              <button key={item.id} type="button" onClick={() => handleRoute(item.id)} aria-current={active ? 'page' : undefined}
+                className={`flex flex-col items-center justify-center min-h-[48px] gap-1 transition-colors ${active ? 'text-[#2563EB] dark:text-blue-400 font-semibold' : 'text-[#64748B] dark:text-slate-400'}`}>
+                <Icon className="w-5 h-5" />
+                <span className="text-[10px] leading-none">{item.shortLabel}</span>
+              </button>
+            );
+          })}
+        <button type="button" onClick={() => setMobileMenuOpen(true)} aria-label="نمایش همه ماژول‌ها" aria-haspopup="dialog" aria-expanded={mobileMenuOpen}
+          className={`flex flex-col items-center justify-center min-h-[48px] gap-1 transition-colors ${!(['dashboard', 'inspections', 'findings', 'permits'] as ModuleRoute[]).includes(activeRoute) ? 'text-[#2563EB] dark:text-blue-400 font-semibold' : 'text-[#64748B] dark:text-slate-400'}`}>
+          <Menu className="w-5 h-5" />
+          <span className="text-[10px] leading-none">همه ماژول‌ها</span>
+        </button>
       </nav>
 
       {/* Mobile Navigation Drawer (RTL Right) */}
