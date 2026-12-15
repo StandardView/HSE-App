@@ -96,3 +96,30 @@ export function daysBetween(aIso: string, bIso: string): number {
   const b = new Date(bIso).getTime();
   return Math.round((b - a) / (1000 * 60 * 60 * 24));
 }
+
+
+/** Convert a Jalali date to its Gregorian calendar equivalent. */
+export function jalaliToGregorian(jy: number, jm: number, jd: number): [number, number, number] {
+  if (!Number.isInteger(jy) || !Number.isInteger(jm) || !Number.isInteger(jd) || jm < 1 || jm > 12 || jd < 1 || jd > 31) {
+    throw new RangeError('تاریخ شمسی نامعتبر است.');
+  }
+
+  // Find Nowruz for the requested Jalali year using the existing forward converter.
+  const searchStart = new Date(jy + 621, 2, 19);
+  let yearStart: Date | null = null;
+  for (let offset = 0; offset < 16; offset++) {
+    const candidate = new Date(searchStart.getFullYear(), searchStart.getMonth(), searchStart.getDate() + offset);
+    const [cy, cm, cd] = gregorianToJalali(candidate.getFullYear(), candidate.getMonth() + 1, candidate.getDate());
+    if (cy === jy && cm === 1 && cd === 1) {
+      yearStart = candidate;
+      break;
+    }
+  }
+  if (!yearStart) throw new RangeError('سال شمسی خارج از محدوده پشتیبانی است.');
+
+  const dayOffset = (jm - 1) <= 6 ? (jm - 1) * 31 + jd - 1 : 186 + (jm - 7) * 30 + jd - 1;
+  const result = new Date(yearStart.getFullYear(), yearStart.getMonth(), yearStart.getDate() + dayOffset);
+  const [checkYear, checkMonth, checkDay] = gregorianToJalali(result.getFullYear(), result.getMonth() + 1, result.getDate());
+  if (checkYear !== jy || checkMonth !== jm || checkDay !== jd) throw new RangeError('روز انتخاب‌شده در تقویم شمسی وجود ندارد.');
+  return [result.getFullYear(), result.getMonth() + 1, result.getDate()];
+}
