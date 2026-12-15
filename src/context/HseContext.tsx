@@ -22,6 +22,7 @@ import type {
   RiskBandConfig,
   RiskLevel,
   SyncQueueItem,
+  SyncState,
   UserProfile,
   UserRole,
 } from '../types/hse';
@@ -255,6 +256,18 @@ function mapPermitRow(row: any): PermitToWork {
     created_at: row.created_at,
     updated_at: row.updated_at,
   };
+}
+
+function mergeCloudAndLocal<T extends { id: string; organization_id: string; sync_state?: SyncState }>(
+  remote: T[],
+  local: T[],
+  organizationId: string
+): T[] {
+  const remoteIds = new Set(remote.map((row) => row.id));
+  const localOnly = local
+    .filter((row) => row.organization_id === organizationId && !remoteIds.has(row.id))
+    .map((row) => ({ ...row, sync_state: 'sync_failed' as const }));
+  return [...remote, ...localOnly];
 }
 
 export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -506,7 +519,15 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           })),
           users: remoteUsers, assets: remoteAssets, assetInspections: remoteAssetInspections,
           permits: [...remotePermits, ...localOnlyPermits],
-          ...operational,
+          templates: mergeCloudAndLocal(operational.templates, snapshot.templates, profile.organization_id),
+          inspections: mergeCloudAndLocal(operational.inspections, snapshot.inspections, profile.organization_id),
+          inspectionResponses: mergeCloudAndLocal(operational.inspectionResponses, snapshot.inspectionResponses, profile.organization_id),
+          findings: mergeCloudAndLocal(operational.findings, snapshot.findings, profile.organization_id),
+          correctiveActions: mergeCloudAndLocal(operational.correctiveActions, snapshot.correctiveActions, profile.organization_id),
+          riskAssessments: mergeCloudAndLocal(operational.riskAssessments, snapshot.riskAssessments, profile.organization_id),
+          incidents: mergeCloudAndLocal(operational.incidents, snapshot.incidents, profile.organization_id),
+          notifications: mergeCloudAndLocal(operational.notifications, snapshot.notifications, profile.organization_id),
+          auditEvents: mergeCloudAndLocal(operational.auditEvents, snapshot.auditEvents, profile.organization_id),
         };
 
         await saveSnapshotToIdb('production', remoteSnapshot);
