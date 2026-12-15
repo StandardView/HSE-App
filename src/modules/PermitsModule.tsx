@@ -12,7 +12,6 @@ import {
 import { useHse } from '../context/HseContext';
 import type { PermitStatus, PermitToWork, PermitType } from '../types/hse';
 import {
-  canApprovePermit,
   canTransitionPermitStatus,
   PERMIT_STATUS_LABELS,
   PERMIT_TYPE_LABELS,
