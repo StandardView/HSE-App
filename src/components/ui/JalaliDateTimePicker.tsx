@@ -36,16 +36,17 @@ export const JalaliDateTimePicker: React.FC<JalaliDateTimePickerProps> = ({ labe
     const [gy, gm, gd] = jalaliToGregorian(visibleMonth.year, visibleMonth.month, 1);
     const first = new Date(gy, gm - 1, gd);
     const leading = (first.getDay() + 1) % 7; // Saturday is the first day of the Persian week.
-    const monthLength = visibleMonth.month <= 6 ? 31 : visibleMonth.month <= 11 ? 30 : (() => {
-      const [ny, nm, nd] = visibleMonth.year === 9999 ? [gy + 1, 0, 1] : jalaliToGregorian(visibleMonth.year + 1, 1, 1);
-      const next = new Date(ny, nm - 1, nd);
-      return Math.round((next.getTime() - first.getTime()) / 86400000) - 336;
-    })();
+    const [nextYear, nextMonth, nextDay] = visibleMonth.month === 12
+      ? jalaliToGregorian(visibleMonth.year + 1, 1, 1)
+      : jalaliToGregorian(visibleMonth.year, visibleMonth.month + 1, 1);
+    const nextMonthStart = new Date(nextYear, nextMonth - 1, nextDay);
+    const monthLength = Math.round((nextMonthStart.getTime() - first.getTime()) / 86400000);
     return Array.from({ length: 42 }, (_, index) => {
-      const date = new Date(gy, gm - 1, gd + index - leading);
-      const [jy, jm, jd] = gregorianToJalali(date.getFullYear(), date.getMonth() + 1, date.getDate());
-      return { date, day: jd, inMonth: jy === visibleMonth.year && jm === visibleMonth.month, index };
-    }).filter((item) => item.inMonth);
+      const day = index - leading + 1;
+      if (day < 1 || day > monthLength) return { date: null, day: null, index };
+      const [year, month, dayOfMonth] = jalaliToGregorian(visibleMonth.year, visibleMonth.month, day);
+      return { date: new Date(year, month - 1, dayOfMonth), day, index };
+    });
   }, [visibleMonth]);
 
   const openPicker = () => {
@@ -89,6 +90,7 @@ export const JalaliDateTimePicker: React.FC<JalaliDateTimePickerProps> = ({ labe
           </div>
           <div className="grid grid-cols-7 gap-1">
             {days.map(({ date, day, index }) => {
+              if (!date || day === null) return <span key={index} className="h-8" />;
               const isSelected = toLocalDateTimeInput(date).slice(0, 10) === selected;
               return <button key={index} type="button" onClick={() => chooseDay(date)} className={`h-8 rounded-md text-xs ${isSelected ? 'bg-blue-600 text-white' : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200'}`}>{toPersianDigits(day)}</button>;
             })}
