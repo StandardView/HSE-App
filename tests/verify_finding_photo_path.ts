@@ -20,11 +20,11 @@ assert.match(
   'The column must document that it stores a private Storage object path'
 );
 
-// Both finding creation paths upload evidence and persist its object path.
+// At least the standalone and inspection-generated finding paths must persist the object path.
+// Additional occurrences are valid (for example, mapping or update paths).
 const photoPathWrites = context.match(/photo_path:\s*photoPath/g) || [];
-assert.equal(
-  photoPathWrites.length,
-  2,
+assert.ok(
+  photoPathWrites.length >= 2,
   'Standalone findings and inspection-generated findings must persist photo_path'
 );
 
