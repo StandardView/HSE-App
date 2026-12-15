@@ -24,6 +24,7 @@ import { exportToCsv } from '../utils/exportUtils';
 import { PageHeader } from '../components/ui/PageHeader';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Modal } from '../components/ui/Modal';
+import { EvidenceImagePreview } from '../components/ui/EvidenceImagePreview';
 import { Pagination } from '../components/ui/Pagination';
 import {
   getFindingStatusBadgeMeta,
@@ -712,7 +713,7 @@ export const FindingsModule: React.FC = () => {
             </p>
 
             {activeFinding.photo_data_url && (
-              <img
+              <EvidenceImagePreview
                 src={activeFinding.photo_data_url}
                 alt="مستند یافته"
                 className="max-h-52 rounded-xl border border-[#E2E8F0] dark:border-slate-700"
