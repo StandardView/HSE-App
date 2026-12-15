@@ -119,7 +119,7 @@ export const InspectionsModule: React.FC = () => {
   const handlePhotoUpload = async (itemId: string, file: File | null) => {
     if (!file) return;
     try {
-      const compressed = await compressImageFile(file, snapshot.organization.max_attachment_kb);
+      const compressed = await compressImageFile(file, Math.max(snapshot.organization.max_attachment_kb, 2048), 1920);
       setAnswers((prev) => ({
         ...prev,
         [itemId]: {
@@ -129,7 +129,7 @@ export const InspectionsModule: React.FC = () => {
           photoSizeKb: compressed.sizeKb,
         },
       }));
-      showToast('success', `تصویر فشرده شد (${toPersianDigits(compressed.sizeKb)} کیلوبایت).`);
+      showToast('success', `تصویر فشرده شد (${toPersianDigits(compressed.originalSizeKb)} ← ${toPersianDigits(compressed.sizeKb)} کیلوبایت).`);
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : 'خطا در فشرده‌سازی تصویر');
     }
