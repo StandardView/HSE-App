@@ -25,6 +25,13 @@ export async function signedEvidenceUrl(sb: SupabaseLike, path?: string | null):
   return data.signedUrl;
 }
 
+export async function removeEvidencePaths(sb: SupabaseLike, paths: Array<string | null | undefined>): Promise<void> {
+  const uniquePaths = [...new Set(paths.filter((path): path is string => Boolean(path)))];
+  if (uniquePaths.length === 0) return;
+  const { error } = await sb.storage.from('hse-evidence').remove(uniquePaths);
+  if (error) throw new Error(`پاک‌سازی فایل‌های پیوست بلااستفاده ناموفق بود: ${error.message}`);
+}
+
 export async function uploadEvidence(
   sb: SupabaseLike,
   organizationId: string,
