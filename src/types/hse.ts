@@ -68,6 +68,7 @@ export interface InspectionItem {
 }
 
 export interface InspectionTemplate {
+  sync_state?: SyncState;
   id: string;
   organization_id: string;
   title: string;
@@ -113,6 +114,7 @@ export interface Inspection {
 }
 
 export interface InspectionResponse {
+  sync_state?: SyncState;
   id: string;
   organization_id: string;
   inspection_id: string;
@@ -181,6 +183,7 @@ export interface Finding {
 }
 
 export interface CorrectiveAction {
+  sync_state?: SyncState;
   id: string;
   organization_id: string;
   code: string;
@@ -258,6 +261,7 @@ export interface AssetInspection {
 }
 
 export interface RiskAssessment {
+  sync_state?: SyncState;
   id: string;
   organization_id: string;
   code: string;
@@ -340,6 +344,7 @@ export type IncidentType =
   | 'work_injury';
 
 export interface Incident {
+  sync_state?: SyncState;
   id: string;
   organization_id: string;
   code: string;
@@ -361,6 +366,7 @@ export interface Incident {
 }
 
 export interface AppNotification {
+  sync_state?: SyncState;
   id: string;
   organization_id: string;
   user_id: string | null;
@@ -374,6 +380,7 @@ export interface AppNotification {
 }
 
 export interface AuditEvent {
+  sync_state?: SyncState;
   id: string;
   organization_id: string;
   actor_id: string;
