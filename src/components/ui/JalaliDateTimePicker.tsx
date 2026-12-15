@@ -18,7 +18,7 @@ const WEEKDAYS = ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه',
 
 const parseLocalValue = (value: string): Date => {
   if (!value) return new Date();
-  const match = /^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
   if (!match) return new Date();
   const [, y, m, d, h, min] = match;
   return new Date(Number(y), Number(m) - 1, Number(d), Number(h), Number(min));
