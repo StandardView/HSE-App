@@ -89,13 +89,17 @@ BEGIN
   ELSIF v_permit.status = 'under_review' AND p_next_status IN ('approved', 'rejected') THEN
     v_allowed := v_is_hse;
   ELSIF v_permit.status = 'approved' AND p_next_status = 'active' THEN
-    v_allowed := v_is_hse AND v_permit.end_time > now();
+    v_allowed := v_is_hse
+      AND v_permit.start_time <= now()
+      AND v_permit.end_time > now();
   ELSIF v_permit.status = 'active' AND p_next_status = 'suspended' THEN
     v_allowed := v_is_hse;
   ELSIF v_permit.status = 'active' AND p_next_status = 'completed' THEN
     v_allowed := v_is_owner OR v_is_hse;
   ELSIF v_permit.status = 'suspended' AND p_next_status = 'active' THEN
-    v_allowed := v_is_hse AND v_permit.end_time > now();
+    v_allowed := v_is_hse
+      AND v_permit.start_time <= now()
+      AND v_permit.end_time > now();
   ELSIF v_permit.status = 'suspended' AND p_next_status = 'completed' THEN
     v_allowed := v_is_owner OR v_is_hse;
   END IF;
@@ -151,7 +155,7 @@ RETURNS public.permits
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
-AS $
+AS $$
 DECLARE
   v_profile public.profiles%ROWTYPE;
   v_permit public.permits%ROWTYPE;
@@ -183,7 +187,7 @@ BEGIN
   END IF;
 
   v_status := p_permit->>'status';
-  IF v_status NOT IN (
+  IF v_status IS NULL OR v_status NOT IN (
     'draft', 'submitted', 'under_review', 'approved', 'active',
     'completed', 'suspended', 'rejected', 'expired'
   ) THEN
@@ -212,8 +216,10 @@ BEGIN
     SELECT 1 FROM public.profiles
      WHERE id = v_approved_by
        AND organization_id = v_profile.organization_id
+       AND status = 'active'
+       AND role IN ('super_admin', 'hse_manager', 'hse_officer')
   ) THEN
-    RAISE EXCEPTION 'Permit approver is outside the active organization.' USING ERRCODE = '42501';
+    RAISE EXCEPTION 'Permit approver must be an active HSE-authorized profile in the same organization.' USING ERRCODE = '42501';
   END IF;
 
   INSERT INTO public.permits (
@@ -263,7 +269,7 @@ BEGIN
 
   RETURN v_permit;
 END;
-$;
+$$;
 
 REVOKE ALL ON FUNCTION public.import_legacy_permit(JSONB) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.import_legacy_permit(JSONB) TO authenticated;
