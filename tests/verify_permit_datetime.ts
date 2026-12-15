@@ -15,6 +15,10 @@ try {
 
   process.env.TZ = 'Europe/Berlin';
   assert.throws(() => localDateTimeToIso('2026-03-29T02:30'), /معتبر نیست/, 'DST gap must be rejected');
+  assert.deepEqual(validatePermitDateRange('2026-12-15T09:00', '2026-12-15T10:00'), {
+    startTime: localDateTimeToIso('2026-12-15T09:00'),
+    endTime: localDateTimeToIso('2026-12-15T10:00'),
+  });
   assert.throws(() => validatePermitDateRange('2026-12-15T10:00', '2026-12-15T10:00'), /بعد از زمان شروع/);
   assert.throws(() => validatePermitDateRange('2026-12-15T11:00', '2026-12-15T10:00'), /بعد از زمان شروع/);
   assert.throws(() => localDateTimeToIso(''), /کامل وارد کنید/);
