@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const migration = read('../supabase/migrations/202612160003_production_security_integrity.sql');
 const rls = read('../supabase/rls.sql');
+const schema = read('../supabase/schema.sql');
 const edge = read('../supabase/functions/manage-user/index.ts');
 const context = read('../src/context/HseContext.tsx');
 const cloud = read('../src/services/hseCloud.ts');
@@ -32,4 +33,5 @@ assert.match(backupUi, /disabled=\{!snapshot\.organization\.is_demo\}/);
 
 assert.match(rls, /SET search_path = pg_catalog, public, pg_temp/);
 assert.match(rls, /5242880/);
+assert.match(schema, /SET search_path = pg_catalog, public, pg_temp AS \\$trigger\\$/);
 console.log('Production security/integrity source-contract checks passed.');
