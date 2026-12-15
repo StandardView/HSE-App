@@ -18,7 +18,7 @@ function unwrap<T>(result: { data: T | null; error: { message?: string } | null 
   return result.data;
 }
 
-async function signedEvidenceUrl(sb: SupabaseLike, path?: string | null): Promise<string | undefined> {
+export async function signedEvidenceUrl(sb: SupabaseLike, path?: string | null): Promise<string | undefined> {
   if (!path) return undefined;
   const { data, error } = await sb.storage.from('hse-evidence').createSignedUrl(path, 3600);
   if (error || !data?.signedUrl) return undefined;
@@ -228,4 +228,26 @@ export async function loadCloudOperationalData(
     templates, inspections, inspectionResponses, findings, correctiveActions,
     riskAssessments, incidents, notifications: notificationsRows, auditEvents,
   };
+}
+
+export async function writeCloudAuditEvent(
+  sb: SupabaseLike,
+  actor: { id: string; full_name: string; role: UserRole },
+  organizationId: string,
+  action: string,
+  entityType: string,
+  entityId: string,
+  details: string
+): Promise<void> {
+  const { error } = await sb.from('audit_events').insert({
+    organization_id: organizationId,
+    actor_id: actor.id,
+    actor_name: actor.full_name,
+    actor_role: actor.role,
+    action,
+    entity_type: entityType,
+    entity_id: entityId,
+    details: { message: details },
+  });
+  if (error) throw new Error(`ثبت رویداد ممیزی ناموفق بود: ${error.message}`);
 }
