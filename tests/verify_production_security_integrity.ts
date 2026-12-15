@@ -9,6 +9,7 @@ const edge = read('../supabase/functions/manage-user/index.ts');
 const context = read('../src/context/HseContext.tsx');
 const cloud = read('../src/services/hseCloud.ts');
 const backupUi = read('../src/modules/ReportsBackupModule.tsx');
+const dollar = String.fromCharCode(36);
 
 assert.match(migration, /REVOKE ALL ON FUNCTION public\.current_profile\(\) FROM PUBLIC, anon/i);
 assert.match(migration, /REVOKE ALL ON FUNCTION public\.update_permit/i);
@@ -26,16 +27,14 @@ assert.match(edge, /admin\.auth\.admin\.updateUserById/);
 assert.match(edge, /last active Super Admin/i);
 
 assert.match(context, /functions\.invoke\('manage-user'/);
-assert.ok(context.includes('Promise.allSettled'));
-assert.ok(context.includes('removeEvidencePaths'));
 assert.match(context, /rpc\('record_asset_inspection_bundle'/);
 assert.match(context, /بازیابی بکاپ در Production غیرفعال است/);
+assert.ok(context.includes('Promise.allSettled'));
+assert.ok(context.includes('removeEvidencePaths'));
 assert.match(cloud, /\.range\(offset, end\)/);
 assert.match(backupUi, /disabled=\{!snapshot\.organization\.is_demo\}/);
 
 assert.match(rls, /SET search_path = pg_catalog, public, pg_temp/);
 assert.match(rls, /5242880/);
-assert.ok(schema.includes('AS $trigger
-console.log('Production security/integrity source-contract checks passed.');
-));
+assert.ok(schema.includes('AS ' + dollar + 'trigger' + dollar));
 console.log('Production security/integrity source-contract checks passed.');
