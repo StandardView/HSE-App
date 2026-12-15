@@ -31,3 +31,8 @@
 - **پروژه پس از ۷ روز عدم استفاده ممکن است Pause شود:** کافیست از داشبورد Supabase دکمه **Restore project** را بزنید.
 - **عدم وجود بکاپ خودکار:** هر هفته از بخش «پشتیبان‌گیری و بازیابی» درون برنامه فایل JSON/CSV بکاپ گرفته و در Google Drive شخصی یا حافظه آفلاین نگهداری کنید.
 - **محدودیت حجم فایل (1 GB):** تصاویر ضمیمه به صورت خودکار در مرورگر فشرده شده و حداکثر ۱ مگابایت ذخیره می‌شوند.
+
+
+## Permit workflow migration
+
+After applying `schema.sql` and `rls.sql`, apply the migration file `supabase/migrations/202612150001_permit_cloud_workflow.sql` in the Supabase SQL Editor before using the cloud-backed Permit to Work module. The migration removes direct client-side UPDATE access to permits, installs the server-side `transition_permit_status` RPC, and provides `import_legacy_permit` to transfer older browser-only permit records without silently losing them. Do not deploy the updated application before this migration has been reviewed and applied to the intended Supabase project.

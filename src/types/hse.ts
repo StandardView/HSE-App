@@ -325,6 +325,7 @@ export interface PermitToWork {
   closed_at: string | null;
   closure_notes: string;
   status: PermitStatus;
+  sync_state?: SyncState;
   created_by: string;
   created_at: string;
   updated_at: string;
