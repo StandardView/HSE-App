@@ -12,6 +12,8 @@ import {
 import { useHse } from '../context/HseContext';
 import type { PermitStatus, PermitToWork, PermitType } from '../types/hse';
 import {
+  canEditPermit,
+  canReturnPermitForRevision,
   canTransitionPermitStatus,
   PERMIT_STATUS_LABELS,
   PERMIT_TYPE_LABELS,
@@ -44,13 +46,17 @@ import {
 const PAGE_SIZE = 15;
 
 export const PermitsModule: React.FC = () => {
-  const { snapshot, currentUser, effectiveOnline, createPermit, transitionPermitStatus, syncLocalPermitToCloud, showToast } = useHse();
+  const { snapshot, currentUser, effectiveOnline, createPermit, updatePermit, returnPermitForRevision, transitionPermitStatus, syncLocalPermitToCloud, showToast } = useHse();
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [page, setPage] = useState(1);
   const [selectedPermit, setSelectedPermit] = useState<PermitToWork | null>(null);
   const [showNew, setShowNew] = useState(false);
+  const [showEdit, setShowEdit] = useState(false);
+  const [editingPermitId, setEditingPermitId] = useState<string | null>(null);
+  const [editingExpectedUpdatedAt, setEditingExpectedUpdatedAt] = useState('');
+  const [revisionReason, setRevisionReason] = useState('');
 
   // New permit form
   const [pType, setPType] = useState<PermitType>('hot_work');
@@ -103,6 +109,57 @@ export const PermitsModule: React.FC = () => {
     const isOwner = activePermit.created_by === currentUser.id || activePermit.supervisor_id === currentUser.id;
     return canTransitionPermitStatus(activePermit.status, nextStatus, currentUser.role, effectiveOnline, isOwner);
   };
+
+  const canEditActivePermit = Boolean(activePermit && currentUser
+    && canEditPermit(activePermit.status, currentUser.role,
+      activePermit.created_by === currentUser.id || activePermit.supervisor_id === currentUser.id)
+    && (snapshot.organization.is_demo || activePermit.sync_state === 'synced'));
+
+  const openEditPermit = (permit: PermitToWork) => {
+    setEditingPermitId(permit.id);
+    setEditingExpectedUpdatedAt(permit.updated_at);
+    setPType(permit.permit_type);
+    setDesc(permit.work_description);
+    setLocId(permit.location_id);
+    setDeptId(permit.department_id);
+    setStartTime(new Date(permit.start_time).toISOString().slice(0, 16));
+    setEndTime(new Date(permit.end_time).toISOString().slice(0, 16));
+    setHazardsText(permit.hazards.join('\n'));
+    setPrecautionsText(permit.precautions.join('\n'));
+    setPpeText(permit.ppe_required.join('\n'));
+    setRevisionReason('');
+    setShowEdit(true);
+  };
+
+  const handleSaveEdit = async () => {
+    if (!editingPermitId) return;
+    try {
+      await updatePermit(editingPermitId, editingExpectedUpdatedAt, {
+        permitType: pType, workDescription: desc, locationId: locId, departmentId: deptId,
+        startTime: new Date(startTime).toISOString(), endTime: new Date(endTime).toISOString(),
+        hazards: hazardsText.split('\n').map((x) => x.trim()).filter(Boolean),
+        precautions: precautionsText.split('\n').map((x) => x.trim()).filter(Boolean),
+        ppeRequired: ppeText.split('\n').map((x) => x.trim()).filter(Boolean),
+        changeReason: revisionReason,
+      });
+      setShowEdit(false);
+      setRevisionReason('');
+      setSelectedPermit(null);
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'خطا در ویرایش مجوز');
+    }
+  };
+
+  const handleReturnForRevision = async () => {
+    if (!activePermit) return;
+    try {
+      await returnPermitForRevision(activePermit.id, closureNote);
+      setClosureNote('');
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'خطا در بازگرداندن مجوز');
+    }
+  };
+
   const hasFilters = search.trim() !== '' || statusFilter !== 'all';
 
   const resetFilters = () => {
@@ -421,12 +478,24 @@ export const PermitsModule: React.FC = () => {
                 </button>
               </div>
             )}
+            <div className="flex flex-wrap gap-2">
+              {canEditActivePermit && (
+                <button type="button" onClick={() => openEditPermit(activePermit)} className={UI_BTN_PRIMARY}>
+                  ویرایش اطلاعات مجوز
+                </button>
+              )}
+              {activePermit && currentUser && canReturnPermitForRevision(activePermit.status, currentUser.role) && (
+                <button type="button" disabled={!effectiveOnline || !closureNote.trim()} onClick={handleReturnForRevision} className={UI_BTN_WARNING}>
+                  بازگرداندن برای اصلاح
+                </button>
+              )}
+            </div>
             <div className="p-4 rounded-xl bg-[#F8FAFC] dark:bg-slate-800/50 border border-[#E2E8F0] dark:border-slate-800 space-y-3">
               <div className="font-semibold text-[#172033] dark:text-slate-100">
                 گردش کار و تغییر وضعیت مجوز
               </div>
               <div>
-                <label className={UI_LABEL_CLASS}>توضیحات تایید، تعلیق یا تحویل ایمن پایان کار</label>
+                <label className={UI_LABEL_CLASS}>توضیحات تغییر وضعیت یا دلیل بازگشت برای اصلاح (برای بازگشت الزامی)</label>
                 <input
                   type="text"
                   value={closureNote}
@@ -498,6 +567,45 @@ export const PermitsModule: React.FC = () => {
             </div>
           </div>
         )}
+      </Modal>
+
+
+      <Modal open={showEdit} onClose={() => setShowEdit(false)} title="ویرایش مجوز کار"
+        subtitle="تغییرات با کنترل نسخه و ثبت سوابق ممیزی ذخیره می‌شوند." maxWidthClass="max-w-xl">
+        <form onSubmit={(e) => { e.preventDefault(); void handleSaveEdit(); }} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div><label className={UI_LABEL_CLASS}>نوع مجوز کار</label>
+              <select value={pType} onChange={(e) => setPType(e.target.value as PermitType)} className={UI_INPUT_CLASS}>
+                {Object.entries(PERMIT_TYPE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select>
+            </div>
+            <div><label className={UI_LABEL_CLASS}>موقعیت انجام کار</label>
+              <select value={locId} onChange={(e) => setLocId(e.target.value)} className={UI_INPUT_CLASS}>
+                {snapshot.locations.filter((l) => l.is_active || l.id === locId).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+              </select>
+            </div>
+            <div><label className={UI_LABEL_CLASS}>واحد درخواست‌کننده</label>
+              <select value={deptId} onChange={(e) => setDeptId(e.target.value)} className={UI_INPUT_CLASS}>
+                {snapshot.departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+              </select>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div><label className={UI_LABEL_CLASS}>زمان شروع</label><input type="datetime-local" required value={startTime} onChange={(e) => setStartTime(e.target.value)} className={UI_INPUT_CLASS} /></div>
+              <div><label className={UI_LABEL_CLASS}>زمان پایان</label><input type="datetime-local" required value={endTime} onChange={(e) => setEndTime(e.target.value)} className={UI_INPUT_CLASS} /></div>
+            </div>
+          </div>
+          <div><label className={UI_LABEL_CLASS}>شرح دقیق عملیات *</label><input required value={desc} onChange={(e) => setDesc(e.target.value)} className={UI_INPUT_CLASS} /></div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div><label className={UI_LABEL_CLASS}>خطرات (هر خط یک مورد)</label><textarea rows={4} value={hazardsText} onChange={(e) => setHazardsText(e.target.value)} className={UI_INPUT_CLASS} /></div>
+            <div><label className={UI_LABEL_CLASS}>اقدامات احتیاطی (هر خط یک مورد)</label><textarea rows={4} value={precautionsText} onChange={(e) => setPrecautionsText(e.target.value)} className={UI_INPUT_CLASS} /></div>
+            <div><label className={UI_LABEL_CLASS}>PPE الزامی (هر خط یک مورد)</label><textarea rows={4} value={ppeText} onChange={(e) => setPpeText(e.target.value)} className={UI_INPUT_CLASS} /></div>
+          </div>
+          <div><label className={UI_LABEL_CLASS}>دلیل ویرایش *</label><textarea required rows={2} value={revisionReason} onChange={(e) => setRevisionReason(e.target.value)} className={UI_INPUT_CLASS} placeholder="دلیل اصلاح اطلاعات را ثبت کنید..." /></div>
+          <div className="flex justify-end gap-2 pt-3 border-t border-[#EDF1F5] dark:border-slate-800">
+            <button type="button" onClick={() => setShowEdit(false)} className={UI_BTN_SECONDARY}>انصراف</button>
+            <button type="submit" className={UI_BTN_PRIMARY}>ذخیره تغییرات</button>
+          </div>
+        </form>
       </Modal>
 
       {/* New Permit Modal */}
