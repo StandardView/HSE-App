@@ -438,16 +438,17 @@ export const ReportsBackupModule: React.FC = () => {
                 ۳. بازیابی از فایل پشتیبان
               </div>
               <p className="text-[#64748B] dark:text-slate-400 leading-relaxed">
-                فایل JSON دانلودشده را برای بازیابی داده‌های همان محیط بارگذاری کنید.
+                بازیابی محلی فقط برای محیط دمو فعال است. بازیابی Production تا زمان آماده شدن مسیر تراکنشی و آزمون‌شده در سرور غیرفعال است.
               </p>
             </div>
-            <label className={`w-full cursor-pointer ${UI_BTN_SECONDARY}`}>
+            <label className={`w-full ${snapshot.organization.is_demo ? "cursor-pointer" : "cursor-not-allowed opacity-50"} ${UI_BTN_SECONDARY}`}>
               <Upload className="w-4 h-4 text-[#2563EB]" />
               <span>انتخاب فایل بکاپ JSON</span>
               <input
                 type="file"
                 accept=".json,application/json"
                 className="hidden"
+                disabled={!snapshot.organization.is_demo}
                 onChange={(e) => handleRestoreUpload(e.target.files?.[0] || null)}
               />
             </label>
