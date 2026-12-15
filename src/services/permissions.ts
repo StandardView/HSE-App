@@ -36,6 +36,16 @@ export function canApprovePermit(role: UserRole, isOnline: boolean): boolean {
   return (role === 'super_admin' || role === 'hse_manager' || role === 'hse_officer') && isOnline;
 }
 
+export function canEditPermit(status: PermitStatus, role: UserRole, isOwner: boolean): boolean {
+  const isHse = role === 'super_admin' || role === 'hse_manager' || role === 'hse_officer';
+  if (status === 'draft') return isOwner;
+  return isHse && (status === 'submitted' || status === 'under_review');
+}
+
+export function canReturnPermitForRevision(status: PermitStatus, role: UserRole): boolean {
+  return (role === 'super_admin' || role === 'hse_manager' || role === 'hse_officer') && (status === 'submitted' || status === 'under_review');
+}
+
 export function canTransitionPermitStatus(
   current: PermitStatus,
   next: PermitStatus,
