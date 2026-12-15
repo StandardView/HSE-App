@@ -1549,12 +1549,10 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     const sb = getSupabaseClient();
     if (!sb) throw new Error('اتصال Supabase برای انتقال مجوز تنظیم نشده است.');
-    const { data, error } = await sb.from('permits').insert({
-      ...permit,
-      updated_by: user.id,
-    }).select('*').single();
+    const { data, error } = await sb.rpc('import_legacy_permit', { p_permit: permit });
     if (error || !data) throw new Error(`انتقال مجوز به پایگاه داده مرکزی ناموفق بود: ${error?.message || 'پاسخ خالی از سرور'}`);
-    const savedPermit = mapPermitRow(data);
+    const row = Array.isArray(data) ? data[0] : data;
+    const savedPermit = mapPermitRow(row);
     const nextSnap: HseDatabaseSnapshot = {
       ...snapshot,
       permits: snapshot.permits.map((item) => item.id === permitId ? savedPermit : item),
