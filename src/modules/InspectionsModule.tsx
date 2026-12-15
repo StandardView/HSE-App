@@ -421,7 +421,7 @@ export const InspectionsModule: React.FC = () => {
             ) : (
               <>
                 {/* Desktop Table */}
-                <div className="hidden md:block overflow-x-auto">
+                <div className="hidden lg:block overflow-x-auto">
                   <table className="w-full text-[13px] text-right">
                     <thead className={UI_TABLE_THEAD}>
                       <tr>
@@ -484,7 +484,7 @@ export const InspectionsModule: React.FC = () => {
                 </div>
 
                 {/* Mobile Structured Record Cards */}
-                <div className="md:hidden divide-y divide-[#EDF1F5] dark:divide-slate-800">
+                <div className="lg:hidden divide-y divide-[#EDF1F5] dark:divide-slate-800">
                   {paginatedInspections.map((insp) => {
                     const dept = snapshot.departments.find((d) => d.id === insp.department_id);
                     const loc = snapshot.locations.find((l) => l.id === insp.location_id);
@@ -637,7 +637,7 @@ export const InspectionsModule: React.FC = () => {
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {(['conforming', 'non_conforming', 'not_applicable', 'not_inspected'] as ChecklistResult[]).map(
                       (choice) => {
-                        const selected = current === choice;
+                        const selected = Boolean(answers[item.id]?.answered) && current === choice;
                         const activeCls =
                           choice === 'conforming'
                             ? 'bg-[#16A34A] text-white border-[#15803D]'
@@ -679,6 +679,7 @@ export const InspectionsModule: React.FC = () => {
                           [item.id]: {
                             result: prev[item.id]?.result || 'not_inspected',
                             comment: e.target.value,
+                            answered: prev[item.id]?.answered || false,
                             photoDataUrl: prev[item.id]?.photoDataUrl,
                             photoSizeKb: prev[item.id]?.photoSizeKb,
                           },
