@@ -44,8 +44,8 @@ export async function uploadEvidence(
   const binary = atob(match[2]);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-  if (bytes.byteLength > 1024 * 1024) {
-    throw new Error('حجم تصویر بیش از محدودیت ۱ مگابایتی فضای ذخیره‌سازی است.');
+  if (bytes.byteLength > 5 * 1024 * 1024) {
+    throw new Error('حجم تصویر بیش از محدودیت ۵ مگابایتی فضای ذخیره‌سازی است.');
   }
 
   const extension = mimeType === 'image/jpeg' ? 'jpg' : mimeType.split('/')[1];
