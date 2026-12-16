@@ -11,7 +11,7 @@ type Review = { id:string; from_status:string; to_status:string; comment:string;
 const statusLabel:Record<string,string>={draft:'پیش‌نویس',submitted:'ارسال‌شده',changes_requested:'نیازمند اصلاح',rejected:'ردشده',approved:'تأیید نهایی'};
 const roleLabel:Record<string,string>={controller:'Controller',evaluator:'Evaluator',observer:'Observer'};
 const input=UI_INPUT_CLASS;
-export const EmergencyDrillsAdvancedPanel:React.FC<{drill:DrillRef|null}>=({drill})=>{
+export const EmergencyDrillsAdvancedPanel:React.FC<{drill:DrillRef|null;onDrillUpdated?:()=>void}>=({drill,onDrillUpdated})=>{
  const {snapshot,currentUser,environment,effectiveOnline,showToast}=useHse();
  const [msel,setMsel]=useState<Msel[]>([]),[roles,setRoles]=useState<RoleRow[]>([]),[docs,setDocs]=useState<DocRow[]>([]),[reviews,setReviews]=useState<Review[]>([]),[series,setSeries]=useState<SeriesItem[]>([]); const [newSeriesDate,setNewSeriesDate]=useState('');
  const [busy,setBusy]=useState(false),[comment,setComment]=useState(''); const [reportStatus,setReportStatus]=useState(drill?.report_status||'draft');
@@ -42,7 +42,7 @@ export const EmergencyDrillsAdvancedPanel:React.FC<{drill:DrillRef|null}>=({dril
    setMsel(data.msel||[]);setRoles(data.roles||[]);setDocs(data.docs||[]);setReviews(data.reviews||[]);setSeries(data.series||main.drills?.filter((x:SeriesItem)=>x.recurrence_group_id===drill.recurrence_group_id)||[]);
   }
  };
- useEffect(()=>{setReportStatus(drill?.report_status||'draft');setMsel([]);setRoles([]);setDocs([]);setReviews([]);setSeries([]);if(drill)void reload().catch(e=>showToast('error',e instanceof Error?e.message:'بارگذاری ناموفق بود.'));},[drill?.id,environment,effectiveOnline]);
+ useEffect(()=>{setReportStatus(drill?.report_status||'draft');setMsel([]);setRoles([]);setDocs([]);setReviews([]);setSeries([]);if(drill)void reload().catch(e=>showToast('error',e instanceof Error?e.message:'بارگذاری ناموفق بود.'));},[drill?.id,drill?.report_status,environment,effectiveOnline]);
  const persistDemo=(patch:Partial<{msel:Msel[];roles:RoleRow[];docs:DocRow[];reviews:Review[];series:SeriesItem[]}>)=>{
   if(!drill)return;const key='araz_hse_drill_advanced_'+snapshot.organization.id+'_'+drill.id;
   const old=JSON.parse(localStorage.getItem(key)||'{}');localStorage.setItem(key,JSON.stringify({...old,...patch}));if(patch.series){const mainKey='araz_hse_drill_workspace_'+snapshot.organization.id;const main=JSON.parse(localStorage.getItem(mainKey)||'{}');const ids=new Set(patch.series.map(x=>x.id));main.drills=(main.drills||[]).map((x:any)=>ids.has(x.id)?{...x,...patch.series!.find(y=>y.id===x.id)}:x);localStorage.setItem(mainKey,JSON.stringify(main));}
@@ -116,14 +116,14 @@ export const EmergencyDrillsAdvancedPanel:React.FC<{drill:DrillRef|null}>=({dril
   if(toStatus==='approved'){patch.approved_by=currentUser?.id;patch.approved_at=new Date().toISOString();}
   if(environment==='production'){const sb=getSupabaseClient();if(!sb)throw new Error('Supabase در دسترس نیست.');const {error}=await sb.from('emergency_drills').update(patch).eq('id',drill.id).eq('organization_id',drill.organization_id);if(error)throw error;}
   else{const next=[...reviews,{id:crypto.randomUUID(),from_status:reportStatus,to_status:toStatus,comment:comment.trim(),actor_id:currentUser?.id||null,created_at:new Date().toISOString()}];setReviews(next);persistDemo({reviews:next});}
-  setComment('');setReportStatus(toStatus);
+  setComment('');setReportStatus(toStatus);onDrillUpdated?.();
  },toStatus==='approved'?'گزارش AAR تأیید شد.':toStatus==='rejected'?'گزارش AAR رد شد.':'گزارش برای اصلاح بازگشت.');
  const submitAgain=()=>run(async()=>{
   if(!drill||!canManage)throw new Error('دسترسی ارسال گزارش ندارید.');
   const patch={report_status:'submitted',aar_review_comment:'',approved_by:null,approved_at:null,updated_by:currentUser?.id,updated_at:new Date().toISOString()};
   if(environment==='production'){const sb=getSupabaseClient();if(!sb)throw new Error('Supabase در دسترس نیست.');const {error}=await sb.from('emergency_drills').update(patch).eq('id',drill.id).eq('organization_id',drill.organization_id);if(error)throw error;}
   else{const next=[...reviews,{id:crypto.randomUUID(),from_status:drill.report_status||'draft',to_status:'submitted',comment:'ارسال مجدد',actor_id:currentUser?.id||null,created_at:new Date().toISOString()}];setReviews(next);persistDemo({reviews:next});}
-  setReportStatus('submitted');
+  setReportStatus('submitted');onDrillUpdated?.();
  },'AAR مجدداً ارسال شد.');
  if(!drill)return <section className={UI_CARD+' p-4'}><p>برای مشاهده MSEL، نقش‌ها، اسناد و تاریخچه AAR ابتدا یک مانور را از دفتر مانورها انتخاب کنید.</p></section>;
  return <section className={UI_CARD+' p-4 space-y-6'}>
