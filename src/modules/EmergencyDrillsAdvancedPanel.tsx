@@ -91,14 +91,15 @@ export const EmergencyDrillsAdvancedPanel:React.FC<{drill:DrillRef|null}>=({dril
   if(toStatus==='approved'){patch.approved_by=currentUser?.id;patch.approved_at=new Date().toISOString();}
   if(environment==='production'){const sb=getSupabaseClient();if(!sb)throw new Error('Supabase در دسترس نیست.');const {error}=await sb.from('emergency_drills').update(patch).eq('id',drill.id).eq('organization_id',drill.organization_id);if(error)throw error;}
   else{const next=[...reviews,{id:crypto.randomUUID(),from_status:drill.report_status||'submitted',to_status,comment:comment.trim(),actor_id:currentUser?.id||null,created_at:new Date().toISOString()}];setReviews(next);persistDemo({reviews:next});}
-  setComment('');
+  setComment('');setReportStatus(toStatus);
  },toStatus==='approved'?'گزارش AAR تأیید شد.':toStatus==='rejected'?'گزارش AAR رد شد.':'گزارش برای اصلاح بازگشت.');
  const submitAgain=()=>run(async()=>{
   if(!drill||!canManage)throw new Error('دسترسی ارسال گزارش ندارید.');
   const patch={report_status:'submitted',aar_review_comment:'',approved_by:null,approved_at:null,updated_by:currentUser?.id,updated_at:new Date().toISOString()};
   if(environment==='production'){const sb=getSupabaseClient();if(!sb)throw new Error('Supabase در دسترس نیست.');const {error}=await sb.from('emergency_drills').update(patch).eq('id',drill.id).eq('organization_id',drill.organization_id);if(error)throw error;}
   else{const next=[...reviews,{id:crypto.randomUUID(),from_status:drill.report_status||'draft',to_status:'submitted',comment:'ارسال مجدد',actor_id:currentUser?.id||null,created_at:new Date().toISOString()}];setReviews(next);persistDemo({reviews:next});}
-  setReportStatus('submitted');\n },'AAR مجدداً ارسال شد.');
+  setReportStatus('submitted');
+ },'AAR مجدداً ارسال شد.');
  if(!drill)return <section className={UI_CARD+' p-4'}><p>برای مشاهده MSEL، نقش‌ها، اسناد و تاریخچه AAR ابتدا یک مانور را از دفتر مانورها انتخاب کنید.</p></section>;
  return <section className={UI_CARD+' p-4 space-y-6'}>
   <header><h3 className="font-semibold text-lg">ابزارهای پیشرفته مانور</h3><p className="text-xs text-slate-500 mt-1">MSEL، تخصیص نقش‌ها، رجیستری اسناد و گردش‌کار بازبینی AAR · {drill.id.slice(0,8)}</p></header>
