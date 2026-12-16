@@ -18,7 +18,7 @@ assert.match(migration, /public\.is_hse_staff\(\)/i);
 assert.match(migration, /REFERENCES public\.corrective_actions\(id\)/i);
 assert.match(migration, /accounted_count \+ unaccounted_count <= participants_count/i);
 assert.match(moduleSource, /evacuation_duration_seconds/);
-assert.match(moduleSource, /accounted \+ unaccounted > participants/);
+assert.match(moduleSource, /a\+u!==p/);
 assert.match(moduleSource, /emergency_drill_observations/);
 assert.match(moduleSource, /corrective_actions/);
 assert.match(moduleSource, /startDrill/);
