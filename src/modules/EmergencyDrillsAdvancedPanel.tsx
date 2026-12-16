@@ -36,11 +36,12 @@ export const EmergencyDrillsAdvancedPanel:React.FC<{drill:DrillRef|null}>=({dril
   }else{
    const key='araz_hse_drill_advanced_'+snapshot.organization.id+'_'+drill.id;
    const data=JSON.parse(localStorage.getItem(key)||'{}');
+   const main=JSON.parse(localStorage.getItem('araz_hse_drill_workspace_'+snapshot.organization.id)||'{}');
    setMsel(data.msel||[]);setRoles(data.roles||[]);setDocs(data.docs||[]);setReviews(data.reviews||[]);setSeries(data.series||main.drills?.filter((x:SeriesItem)=>x.recurrence_group_id===drill.recurrence_group_id)||[]);
   }
  };
- useEffect(()=>{setMsel([]);setRoles([]);setDocs([]);setReviews([]);setSeries([]);if(drill)void reload().catch(e=>showToast('error',e instanceof Error?e.message:'بارگذاری ناموفق بود.'));},[drill?.id,environment,effectiveOnline]);
- const persistDemo=(patch:Partial<{msel:Msel[];roles:RoleRow[];docs:DocRow[];reviews:Review[]}>)=>{
+ useEffect(()=>{setReportStatus(drill?.report_status||'draft');setMsel([]);setRoles([]);setDocs([]);setReviews([]);setSeries([]);if(drill)void reload().catch(e=>showToast('error',e instanceof Error?e.message:'بارگذاری ناموفق بود.'));},[drill?.id,environment,effectiveOnline]);
+ const persistDemo=(patch:Partial<{msel:Msel[];roles:RoleRow[];docs:DocRow[];reviews:Review[];series:SeriesItem[]}>)=>{
   if(!drill)return;const key='araz_hse_drill_advanced_'+snapshot.organization.id+'_'+drill.id;
   const old=JSON.parse(localStorage.getItem(key)||'{}');localStorage.setItem(key,JSON.stringify({...old,...patch}));if(patch.series){const mainKey='araz_hse_drill_workspace_'+snapshot.organization.id;const main=JSON.parse(localStorage.getItem(mainKey)||'{}');const ids=new Set(patch.series.map(x=>x.id));main.drills=(main.drills||[]).map((x:any)=>ids.has(x.id)?{...x,...patch.series!.find(y=>y.id===x.id)}:x);localStorage.setItem(mainKey,JSON.stringify(main));}
  };
