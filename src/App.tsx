@@ -10,6 +10,7 @@ import { AssetsModule } from './modules/AssetsModule';
 import { RiskModule } from './modules/RiskModule';
 import { PermitsModule } from './modules/PermitsModule';
 import { IncidentsModule } from './modules/IncidentsModule';
+import { EmergencyDrillsModule } from './modules/EmergencyDrillsModule';
 import { ReportsBackupModule } from './modules/ReportsBackupModule';
 import { AdminModule } from './modules/AdminModule';
 
@@ -41,6 +42,7 @@ const HseRouter: React.FC = () => {
       {activeRoute === 'assets' && <AssetsModule />}
       {activeRoute === 'risks' && <RiskModule />}
       {activeRoute === 'permits' && <PermitsModule />}
+      {activeRoute === 'emergency-drills' && <EmergencyDrillsModule />}
       {activeRoute === 'incidents' && <IncidentsModule />}
       {activeRoute === 'reports' && <ReportsBackupModule />}
       {activeRoute === 'admin' && <AdminModule />}
