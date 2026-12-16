@@ -14,7 +14,7 @@ const input=UI_INPUT_CLASS;
 export const EmergencyDrillsAdvancedPanel:React.FC<{drill:DrillRef|null}>=({drill})=>{
  const {snapshot,currentUser,environment,effectiveOnline,showToast}=useHse();
  const [msel,setMsel]=useState<Msel[]>([]),[roles,setRoles]=useState<RoleRow[]>([]),[docs,setDocs]=useState<DocRow[]>([]),[reviews,setReviews]=useState<Review[]>([]),[series,setSeries]=useState<SeriesItem[]>([]); const [newSeriesDate,setNewSeriesDate]=useState('');
- const [busy,setBusy]=useState(false),[comment,setComment]=useState('');
+ const [busy,setBusy]=useState(false),[comment,setComment]=useState(''); const [reportStatus,setReportStatus]=useState(drill?.report_status||'draft');
  const [inject,setInject]=useState({inject_number:'1',planned_offset_minutes:'0',inject_title:'',inject_description:'',delivery_method:'verbal',expected_action:'',controller_notes:''});
  const [assignment,setAssignment]=useState({profile_id:'',assignment_role:'controller' as RoleRow['assignment_role'],notes:''});
  const [doc,setDoc]=useState({file_name:'',storage_path:'',mime_type:'application/octet-stream',file_size_bytes:'',document_type:'other',description:''});
@@ -36,13 +36,13 @@ export const EmergencyDrillsAdvancedPanel:React.FC<{drill:DrillRef|null}>=({dril
   }else{
    const key='araz_hse_drill_advanced_'+snapshot.organization.id+'_'+drill.id;
    const data=JSON.parse(localStorage.getItem(key)||'{}');
-   setMsel(data.msel||[]);setRoles(data.roles||[]);setDocs(data.docs||[]);setReviews(data.reviews||[]);setSeries(data.series||[]);
+   setMsel(data.msel||[]);setRoles(data.roles||[]);setDocs(data.docs||[]);setReviews(data.reviews||[]);setSeries(data.series||main.drills?.filter((x:SeriesItem)=>x.recurrence_group_id===drill.recurrence_group_id)||[]);
   }
  };
  useEffect(()=>{setMsel([]);setRoles([]);setDocs([]);setReviews([]);setSeries([]);if(drill)void reload().catch(e=>showToast('error',e instanceof Error?e.message:'بارگذاری ناموفق بود.'));},[drill?.id,environment,effectiveOnline]);
  const persistDemo=(patch:Partial<{msel:Msel[];roles:RoleRow[];docs:DocRow[];reviews:Review[]}>)=>{
   if(!drill)return;const key='araz_hse_drill_advanced_'+snapshot.organization.id+'_'+drill.id;
-  const old=JSON.parse(localStorage.getItem(key)||'{}');localStorage.setItem(key,JSON.stringify({...old,...patch}));
+  const old=JSON.parse(localStorage.getItem(key)||'{}');localStorage.setItem(key,JSON.stringify({...old,...patch}));if(patch.series){const mainKey='araz_hse_drill_workspace_'+snapshot.organization.id;const main=JSON.parse(localStorage.getItem(mainKey)||'{}');const ids=new Set(patch.series.map(x=>x.id));main.drills=(main.drills||[]).map((x:any)=>ids.has(x.id)?{...x,...patch.series!.find(y=>y.id===x.id)}:x);localStorage.setItem(mainKey,JSON.stringify(main));}
  };
  const run=async(fn:()=>Promise<void>,success:string)=>{setBusy(true);try{await fn();showToast('success',success);await reload();}catch(e){showToast('error',e instanceof Error?e.message:'عملیات ناموفق بود.');}finally{setBusy(false);}};
  const addInject=()=>run(async()=>{
@@ -97,7 +97,7 @@ export const EmergencyDrillsAdvancedPanel:React.FC<{drill:DrillRef|null}>=({dril
   const patch={report_status:'submitted',aar_review_comment:'',approved_by:null,approved_at:null,updated_by:currentUser?.id,updated_at:new Date().toISOString()};
   if(environment==='production'){const sb=getSupabaseClient();if(!sb)throw new Error('Supabase در دسترس نیست.');const {error}=await sb.from('emergency_drills').update(patch).eq('id',drill.id).eq('organization_id',drill.organization_id);if(error)throw error;}
   else{const next=[...reviews,{id:crypto.randomUUID(),from_status:drill.report_status||'draft',to_status:'submitted',comment:'ارسال مجدد',actor_id:currentUser?.id||null,created_at:new Date().toISOString()}];setReviews(next);persistDemo({reviews:next});}
- },'AAR مجدداً ارسال شد.');
+  setReportStatus('submitted');\n },'AAR مجدداً ارسال شد.');
  if(!drill)return <section className={UI_CARD+' p-4'}><p>برای مشاهده MSEL، نقش‌ها، اسناد و تاریخچه AAR ابتدا یک مانور را از دفتر مانورها انتخاب کنید.</p></section>;
  return <section className={UI_CARD+' p-4 space-y-6'}>
   <header><h3 className="font-semibold text-lg">ابزارهای پیشرفته مانور</h3><p className="text-xs text-slate-500 mt-1">MSEL، تخصیص نقش‌ها، رجیستری اسناد و گردش‌کار بازبینی AAR · {drill.id.slice(0,8)}</p></header>
@@ -109,10 +109,10 @@ export const EmergencyDrillsAdvancedPanel:React.FC<{drill:DrillRef|null}>=({dril
   </div>}
   <div className="border-b pb-4 space-y-3">
    <h4 className="font-semibold">گردش‌کار AAR و تاریخچه تصمیم‌ها</h4>
-   <div className="flex flex-wrap gap-2 items-center"><span className="text-sm">وضعیت فعلی: <b>{statusLabel[drill.report_status||'draft']||drill.report_status||'پیش‌نویس'}</b></span>
-    {canManage&&['changes_requested','rejected'].includes(drill.report_status||'')&&<button disabled={busy} onClick={()=>void submitAgain()} className={UI_BTN_PRIMARY}>ارسال مجدد برای بررسی</button>}
+   <div className="flex flex-wrap gap-2 items-center"><span className="text-sm">وضعیت فعلی: <b>{statusLabel[reportStatus]||drill.report_status||'پیش‌نویس'}</b></span>
+    {canManage&&['changes_requested','rejected'].includes(reportStatus)&&<button disabled={busy} onClick={()=>void submitAgain()} className={UI_BTN_PRIMARY}>ارسال مجدد برای بررسی</button>}
    </div>
-   {canReview&&drill.report_status==='submitted'&&<><textarea className={input} rows={2} placeholder="نظر بازبین؛ برای درخواست اصلاح یا رد الزامی است" value={comment} onChange={e=>setComment(e.target.value)}/><div className="flex flex-wrap gap-2"><button disabled={busy} onClick={()=>void reviewAar('changes_requested')} className={UI_BTN_SECONDARY}>درخواست اصلاح</button><button disabled={busy} onClick={()=>void reviewAar('rejected')} className={UI_BTN_SECONDARY}>رد گزارش</button><button disabled={busy} onClick={()=>void reviewAar('approved')} className={UI_BTN_PRIMARY}>تأیید نهایی</button></div></>}
+   {canReview&&reportStatus==='submitted'&&<><textarea className={input} rows={2} placeholder="نظر بازبین؛ برای درخواست اصلاح یا رد الزامی است" value={comment} onChange={e=>setComment(e.target.value)}/><div className="flex flex-wrap gap-2"><button disabled={busy} onClick={()=>void reviewAar('changes_requested')} className={UI_BTN_SECONDARY}>درخواست اصلاح</button><button disabled={busy} onClick={()=>void reviewAar('rejected')} className={UI_BTN_SECONDARY}>رد گزارش</button><button disabled={busy} onClick={()=>void reviewAar('approved')} className={UI_BTN_PRIMARY}>تأیید نهایی</button></div></>}
    <div className="space-y-2">{reviews.length?reviews.map(x=><div key={x.id} className="border-r-2 border-slate-300 pr-3 py-1 text-sm"><b>{statusLabel[x.to_status]||x.to_status}</b><span className="text-xs text-slate-500 mr-2">{new Date(x.created_at).toLocaleString('fa-IR')}</span>{x.comment&&<p className="text-slate-600 mt-1">{x.comment}</p>}</div>):<p className="text-xs text-slate-500">هنوز سابقه بازبینی ثبت نشده است.</p>}</div>
   </div>
   <div className="border-b pb-4 space-y-3">
