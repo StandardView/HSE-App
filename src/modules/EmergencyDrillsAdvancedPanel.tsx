@@ -98,7 +98,8 @@ export const EmergencyDrillsAdvancedPanel:React.FC<{drill:DrillRef|null;onDrillU
  };
   const rescheduleSeries=()=>run(async()=>{
   if(!drill?.recurrence_group_id||!newSeriesDate)throw new Error('این مانور عضو یک سری تکرارشونده نیست یا تاریخ جدید تعیین نشده است.');
-  if(!Number.isFinite(new Date(newSeriesDate).getTime()))throw new Error('تاریخ جدید معتبر نیست.');
+  const base=series.find(x=>x.id===drill.id);if(!base)throw new Error('اطلاعات سری در دسترس نیست.');
+  const delta=new Date(newSeriesDate).getTime()-new Date(base.planned_at).getTime();if(!Number.isFinite(delta))throw new Error('تاریخ جدید معتبر نیست.');
   const targets=series.filter(x=>x.status==='planned');if(!targets.length)throw new Error('نوبت برنامه‌ریزی‌شده‌ای برای تغییر وجود ندارد.');
   if(environment==='production'){const sb=getSupabaseClient();if(!sb||!effectiveOnline)throw new Error('اتصال آنلاین در دسترس نیست.');const {data,error}=await sb.rpc('reschedule_emergency_drill_series',{p_group_id:drill.recurrence_group_id,p_base_drill_id:drill.id,p_new_base_planned_at:new Date(newSeriesDate).toISOString()});if(error)throw error;if(!data)throw new Error('هیچ نوبت برنامه‌ریزی‌شده‌ای تغییر نکرد.');}
   else{const next=series.map(x=>targets.some(t=>t.id===x.id)?{...x,planned_at:new Date(new Date(x.planned_at).getTime()+delta).toISOString()}:x);setSeries(next);persistDemo({series:next});}
