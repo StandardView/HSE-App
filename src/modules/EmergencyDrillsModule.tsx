@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Activity, CalendarDays, CheckCircle2, ClipboardList, Clock3, Plus, RefreshCw, ShieldAlert } from 'lucide-react';
+import { Activity, CalendarDays, CheckCircle2, ClipboardList, Clock3, Plus, RefreshCw, ShieldAlert, Search, Play, AlertTriangle } from 'lucide-react';
 import { useHse } from '../context/HseContext';
 import { getSupabaseClient } from '../services/supabaseClient';
 import { PageHeader } from '../components/ui/PageHeader';
@@ -54,6 +54,8 @@ export const EmergencyDrillsModule: React.FC = () => {
   const [observations, setObservations] = useState<ObservationRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | DrillStatus>('all');
   const [showCreate, setShowCreate] = useState(false);
   const [selected, setSelected] = useState<DrillRow | null>(null);
   const [showExecution, setShowExecution] = useState(false);
@@ -165,8 +167,8 @@ export const EmergencyDrillsModule: React.FC = () => {
     const accounted = Number(execution.accounted_count);
     const unaccounted = Number(execution.unaccounted_count);
     if ([participants, accounted, unaccounted].some((n) => !Number.isInteger(n) || n < 0) ||
-        accounted + unaccounted > participants) {
-      showToast('error', 'تعداد افراد و شمارش‌شده/مفقود باید اعداد صحیح نامنفی باشند و مجموع دو مقدار از کل بیشتر نشود.');
+        accounted + unaccounted > participants || (execution.ended_at.trim() && accounted + unaccounted !== participants)) {
+      showToast('error', 'برای پایان مانور، مجموع افراد تعیین‌تکلیف‌شده و مفقود باید دقیقاً با تعداد افراد حاضر برابر باشد.');
       return;
     }
     const dateValue = (v: string) => v ? new Date(v).toISOString() : null;
@@ -236,6 +238,32 @@ export const EmergencyDrillsModule: React.FC = () => {
     } finally { setSaving(false); }
   };
 
+
+  const startDrill = async (drill: DrillRow) => {
+    if (!canManage || drill.status !== 'planned') return;
+    setSaving(true);
+    try {
+      const now = new Date().toISOString();
+      const patch = { status: 'in_progress' as DrillStatus, started_at: drill.started_at || now, updated_by: currentUser!.id, updated_at: now };
+      let updated: DrillRow;
+      if (environment === 'production') {
+        const sb = getSupabaseClient();
+        if (!sb || !effectiveOnline) throw new Error('شروع مانور در حالت آفلاین مجاز نیست.');
+        const { data, error } = await sb.from('emergency_drills').update(patch).eq('id', drill.id).eq('organization_id', snapshot.organization.id).select('*').single();
+        if (error) throw error;
+        updated = data as DrillRow;
+        setDrills((prev) => prev.map((item) => item.id === drill.id ? updated : item));
+      } else {
+        updated = { ...drill, ...patch };
+        persistDemo(drills.map((item) => item.id === drill.id ? updated : item));
+      }
+      setSelected(updated);
+      showToast('success', 'مانور آغاز شد و زمان شروع ثبت شد.');
+    } catch (error) {
+      showToast('error', error instanceof Error ? error.message : 'شروع مانور ناموفق بود.');
+    } finally { setSaving(false); }
+  };
+
   const createLinkedAction = async (observation: ObservationRow) => {
     if (!canManage || !selected) return;
     const drill = drills.find((d) => d.id === observation.drill_id);
@@ -282,6 +310,14 @@ export const EmergencyDrillsModule: React.FC = () => {
     openIssues: observations.filter((o) => !o.corrective_action_id).length,
   }), [drills, observations]);
 
+
+  const upcoming = drills.filter((d) => d.status === 'planned' && new Date(d.planned_at).getTime() >= Date.now()).sort((a,b) => new Date(a.planned_at).getTime() - new Date(b.planned_at).getTime()).slice(0,4);
+  const overdue = drills.filter((d) => d.status === 'planned' && new Date(d.planned_at).getTime() < Date.now()).length;
+  const criticalIssues = observations.filter((o) => !o.corrective_action_id && (o.severity === 'high' || o.severity === 'critical')).length;
+  const filteredDrills = drills.filter((d) => {
+    const haystack = [d.code,d.title,d.lead_name,TYPE_LABEL[d.drill_type],locationName(d.location_id)].join(' ').toLowerCase();
+    return (!searchTerm.trim() || haystack.includes(searchTerm.trim().toLowerCase())) && (statusFilter === 'all' || d.status === statusFilter);
+  });
   return (
     <div className="space-y-5" dir="rtl">
       <PageHeader title="تمرین‌ها و مانورهای اضطراری"
@@ -290,6 +326,16 @@ export const EmergencyDrillsModule: React.FC = () => {
           <button type="button" onClick={() => void load()} className={UI_BTN_SECONDARY}><RefreshCw className="w-4 h-4" />بروزرسانی</button>
           {canManage && <button type="button" onClick={() => setShowCreate(true)} className={UI_BTN_PRIMARY}><Plus className="w-4 h-4" />برنامه‌ریزی مانور</button>}
         </>} />
+      <section className={UI_CARD + ' p-4'}>
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4"><div><h2 className="font-semibold">وضعیت عملیاتی مانورها</h2><p className="text-xs text-slate-500 mt-1">برنامه‌های پیش‌رو و موارد نیازمند پیگیری</p></div><span className={'text-xs rounded-full px-3 py-1 ' + (environment === 'production' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700')}>{environment === 'production' ? 'Production' : 'DEMO'}</span></div>
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="rounded-lg bg-slate-50 dark:bg-slate-800/60 p-3"><div className="text-xs text-slate-500">مانورهای پیش‌رو</div><div className="text-xl font-bold mt-1">{toPersianDigits(upcoming.length)}</div></div>
+          <div className="rounded-lg bg-rose-50 dark:bg-rose-950/20 p-3"><div className="text-xs text-rose-700 dark:text-rose-300">مانورهای عقب‌افتاده</div><div className="text-xl font-bold mt-1 text-rose-700 dark:text-rose-300">{toPersianDigits(overdue)}</div></div>
+          <div className="rounded-lg bg-blue-50 dark:bg-blue-950/20 p-3"><div className="text-xs text-blue-700 dark:text-blue-300">در حال اجرا</div><div className="text-xl font-bold mt-1 text-blue-700 dark:text-blue-300">{toPersianDigits(drills.filter(d => d.status === 'in_progress').length)}</div></div>
+          <div className="rounded-lg bg-amber-50 dark:bg-amber-950/20 p-3"><div className="text-xs text-amber-700 dark:text-amber-300">ایراد شدید/بحرانی باز</div><div className="text-xl font-bold mt-1 text-amber-700 dark:text-amber-300">{toPersianDigits(criticalIssues)}</div></div>
+        </div>
+        {upcoming.length > 0 && <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800"><div className="text-xs font-semibold mb-2">برنامه‌های بعدی</div><div className="grid sm:grid-cols-2 gap-2">{upcoming.map(d => <button key={d.id} onClick={() => setSelected(d)} className="text-right rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 hover:border-blue-300"><div className="text-sm font-medium">{d.title}</div><div className="text-xs text-slate-500 mt-1">{d.code} · {formatJalaliDate(d.planned_at,true)} · {locationName(d.location_id)}</div></button>)}</div></div>}
+      </section>
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
         <div className={`${UI_CARD} p-4`}><div className="text-xs text-slate-500 flex items-center gap-2"><CalendarDays className="w-4 h-4" />کل مانورها</div><div className="text-2xl font-bold mt-2">{toPersianDigits(stats.total)}</div></div>
         <div className={`${UI_CARD} p-4`}><div className="text-xs text-slate-500 flex items-center gap-2"><Clock3 className="w-4 h-4" />برنامه‌ریزی‌شده</div><div className="text-2xl font-bold mt-2">{toPersianDigits(stats.planned)}</div></div>
@@ -297,15 +343,16 @@ export const EmergencyDrillsModule: React.FC = () => {
         <div className={UI_CARD}><div className="text-xs text-slate-500 flex items-center gap-2"><ShieldAlert className="w-4 h-4" />ایرادات بدون اقدام</div><div className="text-2xl font-bold mt-2">{toPersianDigits(stats.openIssues)}</div></div>
       </div>
       <section className={UI_CARD}>
-        <div className="flex items-center justify-between gap-3 mb-3"><h2 className="font-semibold">فهرست مانورها</h2><span className="text-xs text-slate-500">{loading ? 'در حال دریافت…' : `${toPersianDigits(drills.length)} رکورد`}</span></div>
-        {drills.length === 0 ? <div className="py-10 text-center text-sm text-slate-500"><ClipboardList className="w-8 h-8 mx-auto mb-2 opacity-50" />هنوز مانوری ثبت نشده است.</div> :
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-3"><h2 className="font-semibold">فهرست مانورها</h2><span className="text-xs text-slate-500">{loading ? 'در حال دریافت…' : `${toPersianDigits(filteredDrills.length)} رکورد`}</span></div><div className="grid sm:grid-cols-[1fr_180px] gap-2 mb-4"><div className="relative"><Search className="absolute right-3 top-3 w-4 h-4 text-slate-400"/><input value={searchTerm} onChange={e=>setSearchTerm(e.target.value)} placeholder="جست‌وجوی کد، عنوان، مسئول یا محل..." className={fieldClass + " pr-10"}/></div><select value={statusFilter} onChange={e=>setStatusFilter(e.target.value as typeof statusFilter)} className={fieldClass}><option value="all">همه وضعیت‌ها</option>{Object.entries(STATUS_LABEL).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></div>
+        {filteredDrills.length === 0 ? <div className="py-10 text-center text-sm text-slate-500"><ClipboardList className="w-8 h-8 mx-auto mb-2 opacity-50" />هنوز مانوری ثبت نشده است.</div> :
           <div className="overflow-x-auto"><table className="w-full text-sm text-right min-w-[780px]"><thead><tr className="text-xs text-slate-500 border-b"><th className="p-3">کد / عنوان</th><th className="p-3">نوع</th><th className="p-3">تاریخ برنامه</th><th className="p-3">محل / واحد</th><th className="p-3">وضعیت</th><th className="p-3">زمان تخلیه</th><th className="p-3">عملیات</th></tr></thead>
-            <tbody>{drills.map((d) => <tr key={d.id} className="border-b last:border-0 hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+            <tbody>{filteredDrills.map((d) => <tr key={d.id} className="border-b last:border-0 hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
               <td className="p-3"><div className="font-semibold">{d.code}</div><div>{d.title}</div></td><td className="p-3">{TYPE_LABEL[d.drill_type]}</td>
               <td className="p-3 whitespace-nowrap">{formatJalaliDate(d.planned_at, true)}</td><td className="p-3">{locationName(d.location_id)}<div className="text-xs text-slate-500">{departmentName(d.department_id)}</div></td>
               <td className="p-3"><span className={`inline-flex rounded-full px-2 py-1 text-xs ${d.status === 'completed' ? 'bg-emerald-100 text-emerald-800' : d.status === 'cancelled' ? 'bg-slate-100 text-slate-600' : 'bg-amber-100 text-amber-800'}`}>{STATUS_LABEL[d.status]}</span></td>
               <td className="p-3 whitespace-nowrap">{durationLabel(d.evacuation_duration_seconds)}</td><td className="p-3"><div className="flex gap-2">
                 <button className={UI_BTN_SECONDARY} onClick={() => { setSelected(d); setShowObservation(true); }} disabled={!canManage}>ثبت ایراد</button>
+                {canManage && d.status === 'planned' && <button className={UI_BTN_PRIMARY} onClick={() => void startDrill(d)} disabled={saving}><Play className="w-4 h-4"/>شروع مانور</button>}
                 <button className={UI_BTN_PRIMARY} onClick={() => openExecution(d)} disabled={!canManage || d.status === 'cancelled'}>ثبت نتیجه</button>
               </div></td>
             </tr>)}</tbody></table></div>}
