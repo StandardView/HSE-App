@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
-    "test": "tsx tests/verify_hse.ts && tsx tests/verify_batch_qr.ts && tsx tests/verify_analytics.ts && tsx tests/verify_permit_datetime.ts && tsx tests/verify_cloud_sync_state.ts && tsx tests/verify_finding_photo_path.ts && tsx tests/verify_evidence_upload_limit.ts && tsx tests/verify_image_compression_policy.ts && tsx tests/verify_production_security_integrity.ts && tsx tests/verify_emergency_drills.ts && tsx tests/verify_emergency_drills_advanced.ts"
+    "test": "tsx tests/verify_hse.ts && tsx tests/verify_batch_qr.ts && tsx tests/verify_analytics.ts && tsx tests/verify_permit_datetime.ts && tsx tests/verify_cloud_sync_state.ts && tsx tests/verify_finding_photo_path.ts && tsx tests/verify_evidence_upload_limit.ts && tsx tests/verify_image_compression_policy.ts && tsx tests/verify_production_security_integrity.ts && tsx tests/verify_emergency_drills.ts && tsx tests/verify_emergency_drills_advanced.ts && tsx tests/verify_safe_storage.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
