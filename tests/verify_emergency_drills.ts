@@ -21,7 +21,7 @@ assert.match(moduleSource, /evacuation_duration_seconds/);
 assert.match(moduleSource, /a\+u!==p/);
 assert.match(moduleSource, /emergency_drill_observations/);
 assert.match(moduleSource, /corrective_actions/);
-assert.match(moduleSource, /startDrill/);
+assert.match(moduleSource, /const start=/);
 assert.match(moduleSource, /status: 'in_progress'/);
 assert.match(moduleSource, /filtered/);
 assert.match(moduleSource, /برای پایان مانور/);
