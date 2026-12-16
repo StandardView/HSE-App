@@ -5,6 +5,7 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf
 const migration = read('../supabase/migrations/202612160005_emergency_drills.sql');
 const lifecycleMigration = read('../supabase/migrations/202612160006_emergency_drills_lifecycle.sql');
 const workspace = read('../src/modules/EmergencyDrillsWorkspace.tsx');
+const recurrenceMigration = read('../supabase/migrations/202612160007_emergency_drill_recurrence_aar_approval.sql');
 const moduleSource = read('../src/modules/EmergencyDrillsWorkspace.tsx');
 const app = read('../src/App.tsx');
 const shell = read('../src/components/AppShell.tsx');
@@ -47,3 +48,11 @@ assert.match(workspace, /report_status/);
 assert.match(workspace, /calendarDays/);
 assert.match(workspace, /trendData/);
 assert.match(workspace, /چاپ \/ ذخیره PDF/);
+
+assert.match(workspace, /recurrence_frequency/);
+assert.match(workspace, /approveReport/);
+assert.match(workspace, /تأیید نهایی مدیر HSE/);
+assert.match(workspace, /ماهانه/);
+assert.match(recurrenceMigration, /enforce_emergency_drill_aar_approval/);
+assert.match(recurrenceMigration, /Only HSE managers can approve an AAR/);
+assert.match(recurrenceMigration, /recurrence_group_id/);
