@@ -90,7 +90,7 @@ export const EmergencyDrillsAdvancedPanel:React.FC<{drill:DrillRef|null}>=({dril
   const patch:any={report_status:toStatus,aar_review_comment:comment.trim(),updated_by:currentUser?.id,updated_at:new Date().toISOString()};
   if(toStatus==='approved'){patch.approved_by=currentUser?.id;patch.approved_at=new Date().toISOString();}
   if(environment==='production'){const sb=getSupabaseClient();if(!sb)throw new Error('Supabase در دسترس نیست.');const {error}=await sb.from('emergency_drills').update(patch).eq('id',drill.id).eq('organization_id',drill.organization_id);if(error)throw error;}
-  else{const next=[...reviews,{id:crypto.randomUUID(),from_status:drill.report_status||'submitted',to_status,comment:comment.trim(),actor_id:currentUser?.id||null,created_at:new Date().toISOString()}];setReviews(next);persistDemo({reviews:next});}
+  else{const next=[...reviews,{id:crypto.randomUUID(),from_status:reportStatus,to_status:toStatus,comment:comment.trim(),actor_id:currentUser?.id||null,created_at:new Date().toISOString()}];setReviews(next);persistDemo({reviews:next});}
   setComment('');setReportStatus(toStatus);
  },toStatus==='approved'?'گزارش AAR تأیید شد.':toStatus==='rejected'?'گزارش AAR رد شد.':'گزارش برای اصلاح بازگشت.');
  const submitAgain=()=>run(async()=>{
