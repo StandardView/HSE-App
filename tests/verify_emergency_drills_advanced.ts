@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 const read=(p:string)=>readFileSync(new URL(p,import.meta.url),'utf8');
 const migration=read('../supabase/migrations/202612160008_emergency_drills_advanced_workflows.sql');
 const panel=read('../src/modules/EmergencyDrillsAdvancedPanel.tsx');
-const workspace=read('../src/modules/EmergencyDrillsWorkspace.tsx');
+const workspace=read('../src/modules/EmergencyDrillsWorkspace.tsx');\nconst hardening=read('../supabase/migrations/202612160009_emergency_drills_storage_security.sql');
 
 assert.match(migration,/emergency_drill_aar_reviews/);
 assert.match(migration,/changes_requested/);
@@ -27,3 +27,19 @@ assert.match(panel,/رجیستری اسناد/);
 assert.match(workspace,/EmergencyDrillsAdvancedPanel/);
 assert.match(workspace,/\['advanced','ابزارهای پیشرفته'\]/);
 console.log('Emergency drills advanced workflow contracts passed.');
+
+assert.match(hardening,/emergency-drill-documents/);
+assert.match(hardening,/public = false/);
+assert.match(hardening,/file_size_limit/);
+assert.match(hardening,/emergency_drill_documents_storage_insert/);
+assert.match(hardening,/emergency_drill_documents_storage_select/);
+assert.match(hardening,/AAR content is locked while submitted or approved/);
+assert.match(hardening,/reschedule_emergency_drill_series/);
+assert.match(hardening,/cancel_emergency_drill_series/);
+assert.match(hardening,/assignment_role = 'controller'/);
+assert.match(hardening,/assignment_role = 'evaluator'/);
+assert.match(panel,/\.storage\.from\('emergency-drill-documents'\)\.upload/);
+assert.match(panel,/createSignedUrl/);
+assert.match(panel,/20\*1024\*1024/);
+assert.match(panel,/downloadDocument/);
+console.log('Emergency drills storage, role and recurrence hardening contracts passed.');
