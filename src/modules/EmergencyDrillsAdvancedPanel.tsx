@@ -3,17 +3,17 @@ import { useHse } from '../context/HseContext';
 import { getSupabaseClient } from '../services/supabaseClient';
 import { UI_BTN_PRIMARY, UI_BTN_SECONDARY, UI_CARD, UI_INPUT_CLASS, UI_LABEL_CLASS } from '../components/ui/styles';
 
-type DrillRef = { id: string; organization_id: string; report_status?: string; approved_by?: string | null; approved_at?: string | null };
+type DrillRef = { id: string; organization_id: string; report_status?: string; approved_by?: string | null; approved_at?: string | null; recurrence_group_id?: string | null };
 type Msel = { id:string; inject_number:number; planned_offset_minutes:number; inject_title:string; inject_description:string; delivery_method:string; expected_action:string; controller_notes:string; status:'planned'|'delivered'|'skipped'; delivered_at?:string|null };
 type RoleRow = { id:string; profile_id:string; assignment_role:'controller'|'evaluator'|'observer'; notes:string };
 type DocRow = { id:string; file_name:string; storage_path:string; mime_type:string; file_size_bytes:number|null; document_type:string; description:string };
-type Review = { id:string; from_status:string; to_status:string; comment:string; actor_id:string|null; created_at:string };
+type Review = { id:string; from_status:string; to_status:string; comment:string; actor_id:string|null; created_at:string }; type SeriesItem={id:string;title:string;status:string;planned_at:string;recurrence_index:number|null;recurrence_group_id:string|null;cancelled_reason?:string};
 const statusLabel:Record<string,string>={draft:'پیش‌نویس',submitted:'ارسال‌شده',changes_requested:'نیازمند اصلاح',rejected:'ردشده',approved:'تأیید نهایی'};
 const roleLabel:Record<string,string>={controller:'Controller',evaluator:'Evaluator',observer:'Observer'};
 const input=UI_INPUT_CLASS;
 export const EmergencyDrillsAdvancedPanel:React.FC<{drill:DrillRef|null}>=({drill})=>{
  const {snapshot,currentUser,environment,effectiveOnline,showToast}=useHse();
- const [msel,setMsel]=useState<Msel[]>([]),[roles,setRoles]=useState<RoleRow[]>([]),[docs,setDocs]=useState<DocRow[]>([]),[reviews,setReviews]=useState<Review[]>([]);
+ const [msel,setMsel]=useState<Msel[]>([]),[roles,setRoles]=useState<RoleRow[]>([]),[docs,setDocs]=useState<DocRow[]>([]),[reviews,setReviews]=useState<Review[]>([]),[series,setSeries]=useState<SeriesItem[]>([]); const [newSeriesDate,setNewSeriesDate]=useState('');
  const [busy,setBusy]=useState(false),[comment,setComment]=useState('');
  const [inject,setInject]=useState({inject_number:'1',planned_offset_minutes:'0',inject_title:'',inject_description:'',delivery_method:'verbal',expected_action:'',controller_notes:''});
  const [assignment,setAssignment]=useState({profile_id:'',assignment_role:'controller' as RoleRow['assignment_role'],notes:''});
@@ -24,21 +24,22 @@ export const EmergencyDrillsAdvancedPanel:React.FC<{drill:DrillRef|null}>=({dril
   if(!drill)return;
   if(environment==='production'){
    const sb=getSupabaseClient(); if(!sb||!effectiveOnline)throw new Error('برای بارگذاری اطلاعات تکمیلی اتصال آنلاین لازم است.');
-   const [m,r,d,a]=await Promise.all([
+   const [m,r,d,a,s]=await Promise.all([
     sb.from('emergency_drill_msel').select('*').eq('organization_id',drill.organization_id).eq('drill_id',drill.id).order('inject_number'),
     sb.from('emergency_drill_role_assignments').select('*').eq('organization_id',drill.organization_id).eq('drill_id',drill.id).order('created_at'),
     sb.from('emergency_drill_documents').select('*').eq('organization_id',drill.organization_id).eq('drill_id',drill.id).order('created_at',{ascending:false}),
-    sb.from('emergency_drill_aar_reviews').select('*').eq('organization_id',drill.organization_id).eq('drill_id',drill.id).order('created_at',{ascending:false})
+    sb.from('emergency_drill_aar_reviews').select('*').eq('organization_id',drill.organization_id).eq('drill_id',drill.id).order('created_at',{ascending:false}),
+    drill.recurrence_group_id?sb.from('emergency_drills').select('id,title,status,planned_at,recurrence_index,recurrence_group_id,cancelled_reason').eq('organization_id',drill.organization_id).eq('recurrence_group_id',drill.recurrence_group_id).order('recurrence_index'):Promise.resolve({data:[],error:null})
    ]);
-   const err=m.error||r.error||d.error||a.error;if(err)throw err;
-   setMsel((m.data||[]) as Msel[]);setRoles((r.data||[]) as RoleRow[]);setDocs((d.data||[]) as DocRow[]);setReviews((a.data||[]) as Review[]);
+   const err=m.error||r.error||d.error||a.error||s.error;if(err)throw err;
+   setMsel((m.data||[]) as Msel[]);setRoles((r.data||[]) as RoleRow[]);setDocs((d.data||[]) as DocRow[]);setReviews((a.data||[]) as Review[]);setSeries((s.data||[]) as SeriesItem[]);
   }else{
    const key='araz_hse_drill_advanced_'+snapshot.organization.id+'_'+drill.id;
    const data=JSON.parse(localStorage.getItem(key)||'{}');
-   setMsel(data.msel||[]);setRoles(data.roles||[]);setDocs(data.docs||[]);setReviews(data.reviews||[]);
+   setMsel(data.msel||[]);setRoles(data.roles||[]);setDocs(data.docs||[]);setReviews(data.reviews||[]);setSeries(data.series||[]);
   }
  };
- useEffect(()=>{setMsel([]);setRoles([]);setDocs([]);setReviews([]);if(drill)void reload().catch(e=>showToast('error',e instanceof Error?e.message:'بارگذاری ناموفق بود.'));},[drill?.id,environment,effectiveOnline]);
+ useEffect(()=>{setMsel([]);setRoles([]);setDocs([]);setReviews([]);setSeries([]);if(drill)void reload().catch(e=>showToast('error',e instanceof Error?e.message:'بارگذاری ناموفق بود.'));},[drill?.id,environment,effectiveOnline]);
  const persistDemo=(patch:Partial<{msel:Msel[];roles:RoleRow[];docs:DocRow[];reviews:Review[]}>)=>{
   if(!drill)return;const key='araz_hse_drill_advanced_'+snapshot.organization.id+'_'+drill.id;
   const old=JSON.parse(localStorage.getItem(key)||'{}');localStorage.setItem(key,JSON.stringify({...old,...patch}));
@@ -68,6 +69,20 @@ export const EmergencyDrillsAdvancedPanel:React.FC<{drill:DrillRef|null}>=({dril
   else{const next=[{...row,id:crypto.randomUUID()},...docs] as DocRow[];setDocs(next);persistDemo({docs:next});}
   setDoc({file_name:'',storage_path:'',mime_type:'application/octet-stream',file_size_bytes:'',document_type:'other',description:''});
  },'مشخصات سند ثبت شد.');
+ const rescheduleSeries=()=>run(async()=>{
+  if(!drill?.recurrence_group_id||!newSeriesDate)throw new Error('این مانور عضو یک سری تکرارشونده نیست یا تاریخ جدید تعیین نشده است.');
+  const base=series.find(x=>x.id===drill.id);if(!base)throw new Error('اطلاعات سری در دسترس نیست.');
+  const delta=new Date(newSeriesDate).getTime()-new Date(base.planned_at).getTime();if(!Number.isFinite(delta))throw new Error('تاریخ جدید معتبر نیست.');
+  const targets=series.filter(x=>x.status==='planned');if(!targets.length)throw new Error('نوبت برنامه‌ریزی‌شده‌ای برای تغییر وجود ندارد.');
+  if(environment==='production'){const sb=getSupabaseClient();if(!sb)throw new Error('Supabase در دسترس نیست.');for(const item of targets){const {error}=await sb.from('emergency_drills').update({planned_at:new Date(new Date(item.planned_at).getTime()+delta).toISOString(),updated_by:currentUser?.id,updated_at:new Date().toISOString()}).eq('id',item.id).eq('organization_id',drill.organization_id).eq('status','planned');if(error)throw error;}}
+  else{const next=series.map(x=>targets.some(t=>t.id===x.id)?{...x,planned_at:new Date(new Date(x.planned_at).getTime()+delta).toISOString()}:x);setSeries(next);persistDemo({series:next});}
+ },'تاریخ نوبت‌های برنامه‌ریزی‌شده سری جابه‌جا شد.');
+ const cancelSeries=()=>run(async()=>{
+  if(!drill?.recurrence_group_id)throw new Error('این مانور عضو سری تکرارشونده نیست.');
+  const targets=series.filter(x=>x.status==='planned');if(!targets.length)throw new Error('نوبت برنامه‌ریزی‌شده‌ای برای لغو وجود ندارد.');
+  if(environment==='production'){const sb=getSupabaseClient();if(!sb)throw new Error('Supabase در دسترس نیست.');for(const item of targets){const {error}=await sb.from('emergency_drills').update({status:'cancelled',cancelled_reason:'لغو سری توسط مدیر',updated_by:currentUser?.id,updated_at:new Date().toISOString()}).eq('id',item.id).eq('organization_id',drill.organization_id).eq('status','planned');if(error)throw error;}}
+  else{const next=series.map(x=>targets.some(t=>t.id===x.id)?{...x,status:'cancelled',cancelled_reason:'لغو سری توسط مدیر'}:x);setSeries(next);persistDemo({series:next});}
+ },'تمام نوبت‌های برنامه‌ریزی‌شده سری لغو شدند؛ مانورهای اجراشده دست‌نخورده باقی ماندند.');
  const reviewAar=(toStatus:'changes_requested'|'rejected'|'approved')=>run(async()=>{
   if(!drill||!canReview)throw new Error('دسترسی بررسی AAR ندارید.');
   if(!comment.trim()&&toStatus!=='approved')throw new Error('برای رد یا درخواست اصلاح، توضیح الزامی است.');
@@ -86,6 +101,12 @@ export const EmergencyDrillsAdvancedPanel:React.FC<{drill:DrillRef|null}>=({dril
  if(!drill)return <section className={UI_CARD+' p-4'}><p>برای مشاهده MSEL، نقش‌ها، اسناد و تاریخچه AAR ابتدا یک مانور را از دفتر مانورها انتخاب کنید.</p></section>;
  return <section className={UI_CARD+' p-4 space-y-6'}>
   <header><h3 className="font-semibold text-lg">ابزارهای پیشرفته مانور</h3><p className="text-xs text-slate-500 mt-1">MSEL، تخصیص نقش‌ها، رجیستری اسناد و گردش‌کار بازبینی AAR · {drill.id.slice(0,8)}</p></header>
+  {drill.recurrence_group_id&&<div className="border-b pb-4 space-y-3">
+   <h4 className="font-semibold">مدیریت سری مانورهای تکرارشونده</h4>
+   <p className="text-xs text-slate-500">تغییر تاریخ فقط روی نوبت‌های آینده با وضعیت برنامه‌ریزی‌شده اعمال می‌شود؛ نوبت‌های اجراشده یا تکمیل‌شده تغییر نمی‌کنند.</p>
+   <div className="flex flex-wrap gap-2"><input className={input+' max-w-xs'} type="datetime-local" value={newSeriesDate} onChange={e=>setNewSeriesDate(e.target.value)}/><button disabled={busy||!canManage} onClick={()=>void rescheduleSeries()} className={UI_BTN_SECONDARY}>جابه‌جایی نوبت‌های آینده</button><button disabled={busy||!canManage} onClick={()=>void cancelSeries()} className={UI_BTN_SECONDARY}>لغو نوبت‌های آینده</button></div>
+   <div className="grid md:grid-cols-2 gap-2">{series.map(x=><div key={x.id} className="border rounded p-2 text-sm"><b>{x.title}</b><div className="text-xs text-slate-500">نوبت {x.recurrence_index||'—'} · {new Date(x.planned_at).toLocaleString('fa-IR')} · {x.status}</div></div>)}</div>
+  </div>}
   <div className="border-b pb-4 space-y-3">
    <h4 className="font-semibold">گردش‌کار AAR و تاریخچه تصمیم‌ها</h4>
    <div className="flex flex-wrap gap-2 items-center"><span className="text-sm">وضعیت فعلی: <b>{statusLabel[drill.report_status||'draft']||drill.report_status||'پیش‌نویس'}</b></span>
