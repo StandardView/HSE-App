@@ -117,6 +117,10 @@ CREATE POLICY emergency_drill_observations_insert ON public.emergency_drill_obse
       SELECT 1 FROM public.profiles p
       WHERE p.id = assigned_to AND p.organization_id = public.current_org_id()
     ))
+    AND (corrective_action_id IS NULL OR EXISTS (
+      SELECT 1 FROM public.corrective_actions ca
+      WHERE ca.id = corrective_action_id AND ca.organization_id = public.current_org_id()
+    ))
   );
 
 DROP POLICY IF EXISTS emergency_drill_observations_update ON public.emergency_drill_observations;
