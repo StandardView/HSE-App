@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Activity, CalendarDays, CheckCircle2, ClipboardList, Clock3, Plus, RefreshCw, ShieldAlert, Search, Play, AlertTriangle } from 'lucide-react';
+import { Activity, CalendarDays, CheckCircle2, ClipboardList, Clock3, Plus, RefreshCw, ShieldAlert, Search, Play } from 'lucide-react';
 import { useHse } from '../context/HseContext';
 import { getSupabaseClient } from '../services/supabaseClient';
 import { PageHeader } from '../components/ui/PageHeader';
@@ -349,7 +349,7 @@ export const EmergencyDrillsModule: React.FC = () => {
             <tbody>{filteredDrills.map((d) => <tr key={d.id} className="border-b last:border-0 hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
               <td className="p-3"><div className="font-semibold">{d.code}</div><div>{d.title}</div></td><td className="p-3">{TYPE_LABEL[d.drill_type]}</td>
               <td className="p-3 whitespace-nowrap">{formatJalaliDate(d.planned_at, true)}</td><td className="p-3">{locationName(d.location_id)}<div className="text-xs text-slate-500">{departmentName(d.department_id)}</div></td>
-              <td className="p-3"><span className={`inline-flex rounded-full px-2 py-1 text-xs ${d.status === 'completed' ? 'bg-emerald-100 text-emerald-800' : d.status === 'cancelled' ? 'bg-slate-100 text-slate-600' : 'bg-amber-100 text-amber-800'}`}>{STATUS_LABEL[d.status]}</span></td>
+              <td className="p-3"><span className={`inline-flex rounded-full px-2 py-1 text-xs ${d.status === 'completed' ? 'bg-emerald-100 text-emerald-800' : d.status === 'cancelled' ? 'bg-slate-100 text-slate-600' : d.status === 'in_progress' ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-800'}`}>{STATUS_LABEL[d.status]}</span></td>
               <td className="p-3 whitespace-nowrap">{durationLabel(d.evacuation_duration_seconds)}</td><td className="p-3"><div className="flex gap-2">
                 <button className={UI_BTN_SECONDARY} onClick={() => { setSelected(d); setShowObservation(true); }} disabled={!canManage}>ثبت ایراد</button>
                 {canManage && d.status === 'planned' && <button className={UI_BTN_PRIMARY} onClick={() => void startDrill(d)} disabled={saving}><Play className="w-4 h-4"/>شروع مانور</button>}
