@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const migration = read('../supabase/migrations/202612160005_emergency_drills.sql');
+const lifecycleMigration = read('../supabase/migrations/202612160006_emergency_drills_lifecycle.sql');
+const workspace = read('../src/modules/EmergencyDrillsWorkspace.tsx');
 const moduleSource = read('../src/modules/EmergencyDrillsModule.tsx');
 const app = read('../src/App.tsx');
 const shell = read('../src/components/AppShell.tsx');
@@ -28,3 +30,16 @@ assert.match(app, /activeRoute === 'emergency-drills'/);
 assert.match(shell, /id: 'emergency-drills'/);
 assert.match(context, /'emergency-drills'/);
 console.log('Emergency drills schema, route, validation and CAPA contract checks passed.');
+
+assert.match(lifecycleMigration, /emergency_drill_events/);
+assert.match(lifecycleMigration, /emergency_drill_objectives/);
+assert.match(lifecycleMigration, /emergency_drill_evaluations/);
+assert.match(lifecycleMigration, /after_action_report/);
+assert.match(lifecycleMigration, /ENABLE ROW LEVEL SECURITY/);
+assert.match(workspace, /Timeline رویدادها/);
+assert.match(workspace, /ارزیابی عملکرد بر اساس Target/);
+assert.match(workspace, /گزارش پس از مانور/);
+assert.match(workspace, /برنامه‌ریزی مانور جدید/);
+assert.match(workspace, /ایجاد اقدام اصلاحی/);
+assert.match(workspace, /تقویم برنامه مانورها/);
+assert.match(workspace, /report_status/);
