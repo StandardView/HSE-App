@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 const read=(p:string)=>readFileSync(new URL(p,import.meta.url),'utf8');
 const migration=read('../supabase/migrations/202612160008_emergency_drills_advanced_workflows.sql');
 const panel=read('../src/modules/EmergencyDrillsAdvancedPanel.tsx');
-const workspace=read('../src/modules/EmergencyDrillsWorkspace.tsx');\nconst hardening=read('../supabase/migrations/202612160009_emergency_drills_storage_security.sql');
+const workspace=read('../src/modules/EmergencyDrillsWorkspace.tsx');
+const hardening=read('../supabase/migrations/202612160009_emergency_drills_storage_security.sql');
 
 assert.match(migration,/emergency_drill_aar_reviews/);
 assert.match(migration,/changes_requested/);
