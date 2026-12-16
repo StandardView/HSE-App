@@ -19,7 +19,7 @@ export const EmergencyDrillsAdvancedPanel:React.FC<{drill:DrillRef|null}>=({dril
  const [assignment,setAssignment]=useState({profile_id:'',assignment_role:'controller' as RoleRow['assignment_role'],notes:''});
  const [doc,setDoc]=useState({file_name:'',storage_path:'',mime_type:'application/octet-stream',file_size_bytes:'',document_type:'other',description:''});\n const [selectedFile,setSelectedFile]=useState<File|null>(null);
  const canManage=['super_admin','hse_manager','hse_officer'].includes(currentUser?.role||'');
- const canReview=['super_admin','hse_manager'].includes(currentUser?.role||'');
+ const canReview=['super_admin','hse_manager'].includes(currentUser?.role||'');\n const canOperate=canManage||roles.some(x=>x.profile_id===currentUser?.id&&x.assignment_role==='controller');
  const reload=async()=>{
   if(!drill)return;
   if(environment==='production'){
@@ -54,7 +54,7 @@ export const EmergencyDrillsAdvancedPanel:React.FC<{drill:DrillRef|null}>=({dril
   setInject(p=>({...p,inject_number:String(Number(p.inject_number)+1),inject_title:'',inject_description:'',expected_action:'',controller_notes:''}));
  },'Inject به MSEL اضافه شد.');
  const updateInject=(item:Msel,status:Msel['status'])=>run(async()=>{
-  if(environment==='production'){const sb=getSupabaseClient();if(!sb)throw new Error('Supabase در دسترس نیست.');const {error}=await sb.from('emergency_drill_msel').update({status,delivered_at:status==='delivered'?new Date().toISOString():null,updated_at:new Date().toISOString()}).eq('id',item.id).eq('organization_id',drill!.organization_id);if(error)throw error;}
+  if(environment==='production'){const sb=getSupabaseClient();if(!sb)throw new Error('Supabase در دسترس نیست.');const {data,error}=await sb.from('emergency_drill_msel').update({status,delivered_at:status==='delivered'?new Date().toISOString():null,delivered_by:status==='delivered'?currentUser?.id:null,updated_at:new Date().toISOString()}).eq('id',item.id).eq('organization_id',drill!.organization_id).eq('status','planned').select('id');if(error)throw error;if(!data?.length)throw new Error('Inject قبلاً تغییر کرده یا دسترسی لازم را ندارید.');}
   else{const next=msel.map(x=>x.id===item.id?{...x,status,delivered_at:status==='delivered'?new Date().toISOString():null}:x);setMsel(next);persistDemo({msel:next});}
  },'وضعیت Inject به‌روزرسانی شد.');
  const addRole=()=>run(async()=>{
@@ -99,13 +99,13 @@ export const EmergencyDrillsAdvancedPanel:React.FC<{drill:DrillRef|null}>=({dril
   const base=series.find(x=>x.id===drill.id);if(!base)throw new Error('اطلاعات سری در دسترس نیست.');
   const delta=new Date(newSeriesDate).getTime()-new Date(base.planned_at).getTime();if(!Number.isFinite(delta))throw new Error('تاریخ جدید معتبر نیست.');
   const targets=series.filter(x=>x.status==='planned');if(!targets.length)throw new Error('نوبت برنامه‌ریزی‌شده‌ای برای تغییر وجود ندارد.');
-  if(environment==='production'){const sb=getSupabaseClient();if(!sb)throw new Error('Supabase در دسترس نیست.');for(const item of targets){const {error}=await sb.from('emergency_drills').update({planned_at:new Date(new Date(item.planned_at).getTime()+delta).toISOString(),updated_by:currentUser?.id,updated_at:new Date().toISOString()}).eq('id',item.id).eq('organization_id',drill.organization_id).eq('status','planned');if(error)throw error;}}
+  if(environment==='production'){const sb=getSupabaseClient();if(!sb||!effectiveOnline)throw new Error('اتصال آنلاین در دسترس نیست.');const {data,error}=await sb.rpc('reschedule_emergency_drill_series',{p_group_id:drill.recurrence_group_id,p_base_drill_id:drill.id,p_new_base_planned_at:new Date(newSeriesDate).toISOString()});if(error)throw error;if(!data)throw new Error('هیچ نوبت برنامه‌ریزی‌شده‌ای تغییر نکرد.');}
   else{const next=series.map(x=>targets.some(t=>t.id===x.id)?{...x,planned_at:new Date(new Date(x.planned_at).getTime()+delta).toISOString()}:x);setSeries(next);persistDemo({series:next});}
  },'تاریخ نوبت‌های برنامه‌ریزی‌شده سری جابه‌جا شد.');
  const cancelSeries=()=>run(async()=>{
   if(!drill?.recurrence_group_id)throw new Error('این مانور عضو سری تکرارشونده نیست.');
   const targets=series.filter(x=>x.status==='planned');if(!targets.length)throw new Error('نوبت برنامه‌ریزی‌شده‌ای برای لغو وجود ندارد.');
-  if(environment==='production'){const sb=getSupabaseClient();if(!sb)throw new Error('Supabase در دسترس نیست.');for(const item of targets){const {error}=await sb.from('emergency_drills').update({status:'cancelled',cancelled_reason:'لغو سری توسط مدیر',updated_by:currentUser?.id,updated_at:new Date().toISOString()}).eq('id',item.id).eq('organization_id',drill.organization_id).eq('status','planned');if(error)throw error;}}
+  if(environment==='production'){const sb=getSupabaseClient();if(!sb||!effectiveOnline)throw new Error('اتصال آنلاین در دسترس نیست.');const {data,error}=await sb.rpc('cancel_emergency_drill_series',{p_group_id:drill.recurrence_group_id,p_reason:'لغو سری توسط مدیر'});if(error)throw error;if(!data)throw new Error('هیچ نوبت برنامه‌ریزی‌شده‌ای لغو نشد.');}
   else{const next=series.map(x=>targets.some(t=>t.id===x.id)?{...x,status:'cancelled',cancelled_reason:'لغو سری توسط مدیر'}:x);setSeries(next);persistDemo({series:next});}
  },'تمام نوبت‌های برنامه‌ریزی‌شده سری لغو شدند؛ مانورهای اجراشده دست‌نخورده باقی ماندند.');
  const reviewAar=(toStatus:'changes_requested'|'rejected'|'approved')=>run(async()=>{
@@ -130,7 +130,7 @@ export const EmergencyDrillsAdvancedPanel:React.FC<{drill:DrillRef|null}>=({dril
   {drill.recurrence_group_id&&<div className="border-b pb-4 space-y-3">
    <h4 className="font-semibold">مدیریت سری مانورهای تکرارشونده</h4>
    <p className="text-xs text-slate-500">تغییر تاریخ فقط روی نوبت‌های آینده با وضعیت برنامه‌ریزی‌شده اعمال می‌شود؛ نوبت‌های اجراشده یا تکمیل‌شده تغییر نمی‌کنند.</p>
-   <div className="flex flex-wrap gap-2"><input className={input+' max-w-xs'} type="datetime-local" value={newSeriesDate} onChange={e=>setNewSeriesDate(e.target.value)}/><button disabled={busy||!canManage} onClick={()=>void rescheduleSeries()} className={UI_BTN_SECONDARY}>جابه‌جایی نوبت‌های آینده</button><button disabled={busy||!canManage} onClick={()=>void cancelSeries()} className={UI_BTN_SECONDARY}>لغو نوبت‌های آینده</button></div>
+   <div className="flex flex-wrap gap-2"><input className={input+' max-w-xs'} type="datetime-local" value={newSeriesDate} onChange={e=>setNewSeriesDate(e.target.value)}/><button disabled={busy||!canManage} onClick={()=>void rescheduleSeries()} className={UI_BTN_SECONDARY}>جابه‌جایی نوبت‌های آینده</button><button disabled={busy||!canReview} onClick={()=>void cancelSeries()} className={UI_BTN_SECONDARY}>لغو نوبت‌های آینده</button></div>
    <div className="grid md:grid-cols-2 gap-2">{series.map(x=><div key={x.id} className="border rounded p-2 text-sm"><b>{x.title}</b><div className="text-xs text-slate-500">نوبت {x.recurrence_index||'—'} · {new Date(x.planned_at).toLocaleString('fa-IR')} · {x.status}</div></div>)}</div>
   </div>}
   <div className="border-b pb-4 space-y-3">
