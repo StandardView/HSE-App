@@ -63,13 +63,34 @@ CREATE POLICY emergency_drills_insert ON public.emergency_drills
     organization_id = public.current_org_id()
     AND public.is_hse_staff()
     AND created_by = (public.current_profile()).id
+    AND updated_by = (public.current_profile()).id
+    AND (location_id IS NULL OR EXISTS (
+      SELECT 1 FROM public.locations l
+      WHERE l.id = location_id AND l.organization_id = public.current_org_id()
+    ))
+    AND (department_id IS NULL OR EXISTS (
+      SELECT 1 FROM public.departments dep
+      WHERE dep.id = department_id AND dep.organization_id = public.current_org_id()
+    ))
   );
 
 DROP POLICY IF EXISTS emergency_drills_update ON public.emergency_drills;
 CREATE POLICY emergency_drills_update ON public.emergency_drills
   FOR UPDATE TO authenticated
   USING (organization_id = public.current_org_id() AND public.is_hse_staff())
-  WITH CHECK (organization_id = public.current_org_id() AND public.is_hse_staff());
+  WITH CHECK (
+    organization_id = public.current_org_id()
+    AND public.is_hse_staff()
+    AND updated_by = (public.current_profile()).id
+    AND (location_id IS NULL OR EXISTS (
+      SELECT 1 FROM public.locations l
+      WHERE l.id = location_id AND l.organization_id = public.current_org_id()
+    ))
+    AND (department_id IS NULL OR EXISTS (
+      SELECT 1 FROM public.departments dep
+      WHERE dep.id = department_id AND dep.organization_id = public.current_org_id()
+    ))
+  );
 
 DROP POLICY IF EXISTS emergency_drills_delete ON public.emergency_drills;
 CREATE POLICY emergency_drills_delete ON public.emergency_drills
@@ -92,13 +113,32 @@ CREATE POLICY emergency_drill_observations_insert ON public.emergency_drill_obse
       SELECT 1 FROM public.emergency_drills d
       WHERE d.id = drill_id AND d.organization_id = public.current_org_id()
     )
+    AND (assigned_to IS NULL OR EXISTS (
+      SELECT 1 FROM public.profiles p
+      WHERE p.id = assigned_to AND p.organization_id = public.current_org_id()
+    ))
   );
 
 DROP POLICY IF EXISTS emergency_drill_observations_update ON public.emergency_drill_observations;
 CREATE POLICY emergency_drill_observations_update ON public.emergency_drill_observations
   FOR UPDATE TO authenticated USING (
     organization_id = public.current_org_id() AND public.is_hse_staff()
-  ) WITH CHECK (organization_id = public.current_org_id() AND public.is_hse_staff());
+  ) WITH CHECK (
+    organization_id = public.current_org_id()
+    AND public.is_hse_staff()
+    AND EXISTS (
+      SELECT 1 FROM public.emergency_drills d
+      WHERE d.id = drill_id AND d.organization_id = public.current_org_id()
+    )
+    AND (assigned_to IS NULL OR EXISTS (
+      SELECT 1 FROM public.profiles p
+      WHERE p.id = assigned_to AND p.organization_id = public.current_org_id()
+    ))
+    AND (corrective_action_id IS NULL OR EXISTS (
+      SELECT 1 FROM public.corrective_actions ca
+      WHERE ca.id = corrective_action_id AND ca.organization_id = public.current_org_id()
+    ))
+  );
 
 DROP POLICY IF EXISTS emergency_drill_observations_delete ON public.emergency_drill_observations;
 CREATE POLICY emergency_drill_observations_delete ON public.emergency_drill_observations
