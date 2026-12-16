@@ -49,7 +49,9 @@ export const EmergencyDrillsAdvancedPanel:React.FC<{drill:DrillRef|null;onDrillU
  };
  const run=async(fn:()=>Promise<void>,success:string)=>{setBusy(true);try{await fn();showToast('success',success);await reload();}catch(e){showToast('error',e instanceof Error?e.message:'عملیات ناموفق بود.');}finally{setBusy(false);}};
  const addInject=()=>run(async()=>{
-  if(!drill||!inject.inject_title.trim())throw new Error('عنوان Inject الزامی است.');\n  if(!Number.isInteger(Number(inject.inject_number))||Number(inject.inject_number)<1)throw new Error('شماره Inject باید عدد صحیح مثبت باشد.');\n  if(!Number.isInteger(Number(inject.planned_offset_minutes))||Number(inject.planned_offset_minutes)<0)throw new Error('زمان Inject باید عدد صحیح نامنفی باشد.');
+  if(!drill||!inject.inject_title.trim())throw new Error('عنوان Inject الزامی است.');
+  if(!Number.isInteger(Number(inject.inject_number))||Number(inject.inject_number)<1)throw new Error('شماره Inject باید عدد صحیح مثبت باشد.');
+  if(!Number.isInteger(Number(inject.planned_offset_minutes))||Number(inject.planned_offset_minutes)<0)throw new Error('زمان Inject باید عدد صحیح نامنفی باشد.');
   const row={organization_id:drill.organization_id,drill_id:drill.id,inject_number:Number(inject.inject_number),planned_offset_minutes:Number(inject.planned_offset_minutes),inject_title:inject.inject_title.trim(),inject_description:inject.inject_description,delivery_method:inject.delivery_method,expected_action:inject.expected_action,controller_notes:inject.controller_notes,status:'planned'};
   if(environment==='production'){const sb=getSupabaseClient();if(!sb)throw new Error('Supabase در دسترس نیست.');const {error}=await sb.from('emergency_drill_msel').insert(row);if(error)throw error;}
   else{const next=[...msel,{...row,id:crypto.randomUUID()} as Msel].sort((a,b)=>a.inject_number-b.inject_number);setMsel(next);persistDemo({msel:next});}
