@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useHse } from '../context/HseContext';
 import { getSupabaseClient } from '../services/supabaseClient';
+import { readJson, writeJson } from '../utils/safeStorage';
 import { UI_BTN_PRIMARY, UI_BTN_SECONDARY, UI_CARD, UI_INPUT_CLASS, UI_LABEL_CLASS } from '../components/ui/styles';
 
 type DrillRef = { id: string; organization_id: string; report_status?: string; approved_by?: string | null; approved_at?: string | null; recurrence_group_id?: string | null };
@@ -37,15 +38,15 @@ export const EmergencyDrillsAdvancedPanel:React.FC<{drill:DrillRef|null;onDrillU
    setMsel((m.data||[]) as Msel[]);setRoles((r.data||[]) as RoleRow[]);setDocs((d.data||[]) as DocRow[]);setReviews((a.data||[]) as Review[]);setSeries((s.data||[]) as SeriesItem[]);
   }else{
    const key='araz_hse_drill_advanced_'+snapshot.organization.id+'_'+drill.id;
-   const data=JSON.parse(localStorage.getItem(key)||'{}');
-   const main=JSON.parse(localStorage.getItem('araz_hse_drill_workspace_'+snapshot.organization.id)||'{}');
+   const data=readJson<Record<string, any>>(key, {});
+   const main=readJson<Record<string, any>>('araz_hse_drill_workspace_'+snapshot.organization.id, {});
    setMsel(data.msel||[]);setRoles(data.roles||[]);setDocs(data.docs||[]);setReviews(data.reviews||[]);setSeries(data.series||main.drills?.filter((x:SeriesItem)=>x.recurrence_group_id===drill.recurrence_group_id)||[]);
   }
  };
  useEffect(()=>{setReportStatus(drill?.report_status||'draft');setMsel([]);setRoles([]);setDocs([]);setReviews([]);setSeries([]);if(drill)void reload().catch(e=>showToast('error',e instanceof Error?e.message:'بارگذاری ناموفق بود.'));},[drill?.id,drill?.report_status,environment,effectiveOnline]);
  const persistDemo=(patch:Partial<{msel:Msel[];roles:RoleRow[];docs:DocRow[];reviews:Review[];series:SeriesItem[]}>)=>{
   if(!drill)return;const key='araz_hse_drill_advanced_'+snapshot.organization.id+'_'+drill.id;
-  const old=JSON.parse(localStorage.getItem(key)||'{}');localStorage.setItem(key,JSON.stringify({...old,...patch}));if(patch.series){const mainKey='araz_hse_drill_workspace_'+snapshot.organization.id;const main=JSON.parse(localStorage.getItem(mainKey)||'{}');const ids=new Set(patch.series.map(x=>x.id));main.drills=(main.drills||[]).map((x:any)=>ids.has(x.id)?{...x,...patch.series!.find(y=>y.id===x.id)}:x);localStorage.setItem(mainKey,JSON.stringify(main));}
+  const old=readJson<Record<string, any>>(key, {});if(!writeJson(key,{...old,...patch}))showToast('error','ذخیره‌سازی محلی ناموفق بود');if(patch.series){const mainKey='araz_hse_drill_workspace_'+snapshot.organization.id;const main=readJson<Record<string, any>>(mainKey, {});const ids=new Set(patch.series.map(x=>x.id));main.drills=(main.drills||[]).map((x:any)=>ids.has(x.id)?{...x,...patch.series!.find(y=>y.id===x.id)}:x);if(!writeJson(mainKey,main))showToast('error','ذخیره‌سازی محلی ناموفق بود');}
  };
  const run=async(fn:()=>Promise<void>,success:string)=>{setBusy(true);try{await fn();showToast('success',success);await reload();}catch(e){showToast('error',e instanceof Error?e.message:'عملیات ناموفق بود.');}finally{setBusy(false);}};
  const addInject=()=>run(async()=>{

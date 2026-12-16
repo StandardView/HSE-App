@@ -14,3 +14,7 @@
    - `VITE_SUPABASE_URL` = آدرس پروژه Supabase شما
    - `VITE_SUPABASE_ANON_KEY` = کلید عمومی `anon/publishable` پروژه Supabase (هرگز `service_role` را وارد نکنید)
 6. دکمه **Save and Deploy** را بزنید. سایت شما روی زیردامنه رایگان `*.pages.dev` منتشر می‌شود.
+
+## هدرهای امنیتی
+
+فایل `public/_headers` هدرهای امنیتی Cloudflare Pages را برای همه مسیرها تنظیم می‌کند؛ از جمله CSP محدود به اسکریپت‌های هم‌مبدأ، جلوگیری از MIME sniffing و framing، Referrer Policy، محدودیت دسترسی حسگرها و HSTS. پس از Deploy، هدرهای پاسخ را در مرورگر یا ابزارهای بررسی HTTP کنترل کنید. اگر دامنه یا سرویس خارجی جدیدی به برنامه اضافه شد، CSP باید متناسب با نیاز واقعی آن بازبینی شود؛ از افزودن `unsafe-eval` یا `unsafe-inline` به `script-src` خودداری کنید.

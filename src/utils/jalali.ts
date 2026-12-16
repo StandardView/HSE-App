@@ -123,3 +123,43 @@ export function jalaliToGregorian(jy: number, jm: number, jd: number): [number, 
   if (checkYear !== jy || checkMonth !== jm || checkDay !== jd) throw new RangeError('روز انتخاب‌شده در تقویم شمسی وجود ندارد.');
   return [result.getFullYear(), result.getMonth() + 1, result.getDate()];
 }
+
+/** Number of days in a Jalali month, including leap-year Esfand. */
+export function getJalaliMonthDays(jy: number, jm: number): number {
+  if (!Number.isInteger(jy) || !Number.isInteger(jm) || jm < 1 || jm > 12) {
+    throw new RangeError('ماه شمسی نامعتبر است.');
+  }
+  if (jm <= 6) return 31;
+  if (jm <= 11) return 30;
+  const start = jalaliToGregorian(jy, 1, 1);
+  const next = jalaliToGregorian(jy + 1, 1, 1);
+  const startUtc = Date.UTC(start[0], start[1] - 1, start[2]);
+  const nextUtc = Date.UTC(next[0], next[1] - 1, next[2]);
+  return (nextUtc - startUtc) / 86400000 === 366 ? 30 : 29;
+}
+
+/** Add Jalali calendar months while retaining local time and clamping the day. */
+export function addJalaliMonths(date: Date, months: number): Date {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime()) || !Number.isInteger(months)) {
+    throw new RangeError('تاریخ یا تعداد ماه نامعتبر است.');
+  }
+  const [jy, jm, jd] = gregorianToJalali(date.getFullYear(), date.getMonth() + 1, date.getDate());
+  const targetIndex = jy * 12 + (jm - 1) + months;
+  const targetYear = Math.floor(targetIndex / 12);
+  const targetMonth = ((targetIndex % 12) + 12) % 12 + 1;
+  const targetDay = Math.min(jd, getJalaliMonthDays(targetYear, targetMonth));
+  const [gy, gm, gd] = jalaliToGregorian(targetYear, targetMonth, targetDay);
+  return new Date(gy, gm - 1, gd, date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds());
+}
+
+/** Add Jalali calendar years while retaining local time and clamping leap-day dates. */
+export function addJalaliYears(date: Date, years: number): Date {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime()) || !Number.isInteger(years)) {
+    throw new RangeError('تاریخ یا تعداد سال نامعتبر است.');
+  }
+  const [jy, jm, jd] = gregorianToJalali(date.getFullYear(), date.getMonth() + 1, date.getDate());
+  const targetYear = jy + years;
+  const targetDay = Math.min(jd, getJalaliMonthDays(targetYear, jm));
+  const [gy, gm, gd] = jalaliToGregorian(targetYear, jm, targetDay);
+  return new Date(gy, gm - 1, gd, date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds());
+}

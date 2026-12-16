@@ -36,3 +36,15 @@
 ## Permit workflow migration
 
 After applying `schema.sql` and `rls.sql`, apply the migration file `supabase/migrations/202612150001_permit_cloud_workflow.sql` in the Supabase SQL Editor before using the cloud-backed Permit to Work module. The migration removes direct client-side UPDATE access to permits, installs the server-side `transition_permit_status` RPC, and provides `import_legacy_permit` to transfer older browser-only permit records without silently losing them. Do not deploy the updated application before this migration has been reviewed and applied to the intended Supabase project.
+
+## ۶. محدودسازی CORS تابع manage-user
+
+برای تابع Edge با نام `manage-user`، مقدار `ALLOWED_ORIGIN` را در **Supabase Dashboard → Edge Functions → Secrets** تعریف کنید. مقدار باید فقط Origin دقیق برنامه باشد؛ یعنی شامل پروتکل و دامنه/پورت باشد و مسیر یا اسلش انتهایی نداشته باشد.
+
+نمونه برای دامنه Cloudflare Pages:
+
+```text
+ALLOWED_ORIGIN=https://your-project.pages.dev
+```
+
+برای اجرای محلی، در صورت نیاز مقدار را به `http://localhost:3000` تغییر دهید. این متغیر را در بخش Secrets تابع تنظیم کنید، نه در فایل‌های `VITE_*` یا کد مرورگر. اگر متغیر تنظیم نشده باشد، تابع از مقدار رزروشده `https://invalid.invalid` استفاده می‌کند و هیچ Origin واقعی مجاز نخواهد شد؛ بنابراین پس از Deploy حتماً Origin واقعی را ثبت کنید.

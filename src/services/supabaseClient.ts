@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { readJson, writeJson } from '../utils/safeStorage';
 
 export interface SupabaseConnectionConfig {
   url: string;
@@ -19,15 +20,10 @@ export function getEnvSupabaseConfig(): SupabaseConnectionConfig | null {
 export function getSavedSupabaseConfig(): SupabaseConnectionConfig | null {
   const envCfg = getEnvSupabaseConfig();
   if (envCfg) return envCfg;
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<SupabaseConnectionConfig>;
-    if (parsed.url && parsed.anonKey && parsed.url.startsWith('https://')) {
-      return { url: parsed.url.trim(), anonKey: parsed.anonKey.trim() };
-    }
-  } catch {
-    // ignore storage errors
+  const parsed = readJson<Partial<SupabaseConnectionConfig> | null>(STORAGE_KEY, null);
+  if (!parsed) return null;
+  if (typeof parsed.url === 'string' && typeof parsed.anonKey === 'string' && parsed.url.startsWith('https://')) {
+    return { url: parsed.url.trim(), anonKey: parsed.anonKey.trim() };
   }
   return null;
 }
@@ -39,14 +35,17 @@ export function saveSupabaseConfig(cfg: SupabaseConnectionConfig): void {
   if (cfg.anonKey.includes('service_role')) {
     throw new Error('هرگز کلید service_role را در مرورگر وارد نکنید! فقط کلید عمومی anon مجاز است.');
   }
-  localStorage.setItem(
-    STORAGE_KEY,
-    JSON.stringify({ url: cfg.url.trim(), anonKey: cfg.anonKey.trim() })
-  );
+  if (!writeJson(STORAGE_KEY, { url: cfg.url.trim(), anonKey: cfg.anonKey.trim() })) {
+    throw new Error('ذخیره‌سازی محلی ناموفق بود');
+  }
 }
 
 export function clearSavedSupabaseConfig(): void {
-  localStorage.removeItem(STORAGE_KEY);
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch (error) {
+    console.warn('Unable to clear saved Supabase configuration:', error);
+  }
 }
 
 let cachedClient: SupabaseClient | null = null;
