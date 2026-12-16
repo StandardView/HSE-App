@@ -35,6 +35,15 @@ USING (
     WHERE d.id::text = (storage.foldername(name))[2]
       AND d.organization_id = public.current_org_id()
   )
+  AND (
+    public.is_hse_staff()
+    OR EXISTS (
+      SELECT 1 FROM public.emergency_drill_role_assignments a
+      WHERE a.organization_id = public.current_org_id()
+        AND a.drill_id::text = (storage.foldername(name))[2]
+        AND a.profile_id = (public.current_profile()).id
+    )
+  )
 );
 
 DROP POLICY IF EXISTS emergency_drill_documents_storage_insert ON storage.objects;
@@ -343,3 +352,20 @@ $$;
 
 GRANT EXECUTE ON FUNCTION public.reschedule_emergency_drill_series(UUID,UUID,TIMESTAMPTZ) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.cancel_emergency_drill_series(UUID,TEXT) TO authenticated;
+
+-- Document metadata is visible only to HSE staff or personnel assigned to that drill.
+DROP POLICY IF EXISTS emergency_drill_documents_select ON public.emergency_drill_documents;
+CREATE POLICY emergency_drill_documents_select
+ON public.emergency_drill_documents FOR SELECT TO authenticated
+USING (
+  organization_id = public.current_org_id()
+  AND (
+    public.is_hse_staff()
+    OR EXISTS (
+      SELECT 1 FROM public.emergency_drill_role_assignments a
+      WHERE a.organization_id = public.current_org_id()
+        AND a.drill_id = emergency_drill_documents.drill_id
+        AND a.profile_id = (public.current_profile()).id
+    )
+  )
+);
