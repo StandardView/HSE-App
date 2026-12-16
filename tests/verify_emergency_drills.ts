@@ -43,3 +43,7 @@ assert.match(workspace, /برنامه‌ریزی مانور جدید/);
 assert.match(workspace, /ایجاد اقدام اصلاحی/);
 assert.match(workspace, /تقویم برنامه مانورها/);
 assert.match(workspace, /report_status/);
+
+assert.match(workspace, /calendarDays/);
+assert.match(workspace, /trendData/);
+assert.match(workspace, /چاپ \/ ذخیره PDF/);
