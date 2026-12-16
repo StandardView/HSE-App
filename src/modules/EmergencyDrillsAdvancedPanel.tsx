@@ -88,13 +88,15 @@ export const EmergencyDrillsAdvancedPanel:React.FC<{drill:DrillRef|null;onDrillU
   setDoc({file_name:'',storage_path:'',mime_type:'application/octet-stream',file_size_bytes:'',document_type:'other',description:''});setSelectedFile(null);
  },'فایل سند به‌صورت خصوصی بارگذاری و ثبت شد.');
  const downloadDocument=async(item:DocRow)=>{
+  let popup:Window|null=null;
   try{
    if(environment!=='production'){showToast('warning','فایل‌های DEMO فقط رکورد نمایشی دارند و فایل باینری در Storage بارگذاری نمی‌شود.');return;}
    const sb=getSupabaseClient();if(!sb||!effectiveOnline)throw new Error('اتصال آنلاین در دسترس نیست.');
+   popup=window.open('about:blank','_blank');
    const {data,error}=await sb.storage.from('emergency-drill-documents').createSignedUrl(item.storage_path,60);
    if(error)throw error;if(!data?.signedUrl)throw new Error('لینک دانلود امن ساخته نشد.');
-   window.open(data.signedUrl,'_blank','noopener,noreferrer');
-  }catch(e){showToast('error',e instanceof Error?e.message:'دانلود فایل ناموفق بود.');}
+   if(popup)popup.location.href=data.signedUrl;else window.location.href=data.signedUrl;
+  }catch(e){popup?.close();showToast('error',e instanceof Error?e.message:'دانلود فایل ناموفق بود.');}
  };
   const rescheduleSeries=()=>run(async()=>{
   if(!drill?.recurrence_group_id||!newSeriesDate)throw new Error('این مانور عضو یک سری تکرارشونده نیست یا تاریخ جدید تعیین نشده است.');
