@@ -59,6 +59,7 @@ export type ModuleRoute =
   | 'assets'
   | 'risks'
   | 'permits'
+  | 'emergency-drills'
   | 'incidents'
   | 'reports'
   | 'admin';
