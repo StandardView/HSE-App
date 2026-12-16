@@ -17,9 +17,11 @@ export const EmergencyDrillsAdvancedPanel:React.FC<{drill:DrillRef|null}>=({dril
  const [busy,setBusy]=useState(false),[comment,setComment]=useState(''); const [reportStatus,setReportStatus]=useState(drill?.report_status||'draft');
  const [inject,setInject]=useState({inject_number:'1',planned_offset_minutes:'0',inject_title:'',inject_description:'',delivery_method:'verbal',expected_action:'',controller_notes:''});
  const [assignment,setAssignment]=useState({profile_id:'',assignment_role:'controller' as RoleRow['assignment_role'],notes:''});
- const [doc,setDoc]=useState({file_name:'',storage_path:'',mime_type:'application/octet-stream',file_size_bytes:'',document_type:'other',description:''});\n const [selectedFile,setSelectedFile]=useState<File|null>(null);
+ const [doc,setDoc]=useState({file_name:'',storage_path:'',mime_type:'application/octet-stream',file_size_bytes:'',document_type:'other',description:''});
+ const [selectedFile,setSelectedFile]=useState<File|null>(null);
  const canManage=['super_admin','hse_manager','hse_officer'].includes(currentUser?.role||'');
- const canReview=['super_admin','hse_manager'].includes(currentUser?.role||'');\n const canOperate=canManage||roles.some(x=>x.profile_id===currentUser?.id&&x.assignment_role==='controller');
+ const canReview=['super_admin','hse_manager'].includes(currentUser?.role||'');
+ const canOperate=canManage||roles.some(x=>x.profile_id===currentUser?.id&&x.assignment_role==='controller');
  const reload=async()=>{
   if(!drill)return;
   if(environment==='production'){
@@ -96,8 +98,7 @@ export const EmergencyDrillsAdvancedPanel:React.FC<{drill:DrillRef|null}>=({dril
  };
   const rescheduleSeries=()=>run(async()=>{
   if(!drill?.recurrence_group_id||!newSeriesDate)throw new Error('این مانور عضو یک سری تکرارشونده نیست یا تاریخ جدید تعیین نشده است.');
-  const base=series.find(x=>x.id===drill.id);if(!base)throw new Error('اطلاعات سری در دسترس نیست.');
-  const delta=new Date(newSeriesDate).getTime()-new Date(base.planned_at).getTime();if(!Number.isFinite(delta))throw new Error('تاریخ جدید معتبر نیست.');
+  if(!Number.isFinite(new Date(newSeriesDate).getTime()))throw new Error('تاریخ جدید معتبر نیست.');
   const targets=series.filter(x=>x.status==='planned');if(!targets.length)throw new Error('نوبت برنامه‌ریزی‌شده‌ای برای تغییر وجود ندارد.');
   if(environment==='production'){const sb=getSupabaseClient();if(!sb||!effectiveOnline)throw new Error('اتصال آنلاین در دسترس نیست.');const {data,error}=await sb.rpc('reschedule_emergency_drill_series',{p_group_id:drill.recurrence_group_id,p_base_drill_id:drill.id,p_new_base_planned_at:new Date(newSeriesDate).toISOString()});if(error)throw error;if(!data)throw new Error('هیچ نوبت برنامه‌ریزی‌شده‌ای تغییر نکرد.');}
   else{const next=series.map(x=>targets.some(t=>t.id===x.id)?{...x,planned_at:new Date(new Date(x.planned_at).getTime()+delta).toISOString()}:x);setSeries(next);persistDemo({series:next});}
