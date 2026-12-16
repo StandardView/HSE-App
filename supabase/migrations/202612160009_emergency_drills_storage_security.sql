@@ -177,3 +177,159 @@ CREATE INDEX IF NOT EXISTS emergency_drill_msel_drill_lookup_idx
 ON public.emergency_drill_msel (drill_id, inject_number);
 CREATE INDEX IF NOT EXISTS emergency_drill_role_profile_lookup_idx
 ON public.emergency_drill_role_assignments (organization_id, profile_id);
+
+-- Assigned Controllers may execute MSEL injects; assigned Evaluators may record evaluations.
+DROP POLICY IF EXISTS emergency_drill_msel_update ON public.emergency_drill_msel;
+CREATE POLICY emergency_drill_msel_update
+ON public.emergency_drill_msel FOR UPDATE TO authenticated
+USING (
+  organization_id = public.current_org_id()
+  AND (
+    public.is_hse_staff()
+    OR EXISTS (
+      SELECT 1 FROM public.emergency_drill_role_assignments a
+      WHERE a.organization_id = public.current_org_id()
+        AND a.drill_id = emergency_drill_msel.drill_id
+        AND a.profile_id = (public.current_profile()).id
+        AND a.assignment_role = 'controller'
+    )
+  )
+)
+WITH CHECK (
+  organization_id = public.current_org_id()
+  AND EXISTS (
+    SELECT 1 FROM public.emergency_drills d
+    WHERE d.id = drill_id AND d.organization_id = public.current_org_id()
+  )
+);
+
+DROP POLICY IF EXISTS emergency_drill_events_insert ON public.emergency_drill_events;
+CREATE POLICY emergency_drill_events_insert
+ON public.emergency_drill_events FOR INSERT TO authenticated
+WITH CHECK (
+  organization_id = public.current_org_id()
+  AND EXISTS (
+    SELECT 1 FROM public.emergency_drills d
+    WHERE d.id = drill_id AND d.organization_id = public.current_org_id()
+  )
+  AND (
+    public.is_hse_staff()
+    OR EXISTS (
+      SELECT 1 FROM public.emergency_drill_role_assignments a
+      WHERE a.organization_id = public.current_org_id()
+        AND a.drill_id = emergency_drill_events.drill_id
+        AND a.profile_id = (public.current_profile()).id
+        AND a.assignment_role IN ('controller','evaluator')
+    )
+  )
+);
+
+DROP POLICY IF EXISTS emergency_drill_evaluations_insert ON public.emergency_drill_evaluations;
+CREATE POLICY emergency_drill_evaluations_insert
+ON public.emergency_drill_evaluations FOR INSERT TO authenticated
+WITH CHECK (
+  organization_id = public.current_org_id()
+  AND EXISTS (
+    SELECT 1 FROM public.emergency_drills d
+    WHERE d.id = drill_id AND d.organization_id = public.current_org_id()
+  )
+  AND (
+    public.is_hse_staff()
+    OR EXISTS (
+      SELECT 1 FROM public.emergency_drill_role_assignments a
+      WHERE a.organization_id = public.current_org_id()
+        AND a.drill_id = emergency_drill_evaluations.drill_id
+        AND a.profile_id = (public.current_profile()).id
+        AND a.assignment_role = 'evaluator'
+    )
+  )
+);
+DROP POLICY IF EXISTS emergency_drill_evaluations_update ON public.emergency_drill_evaluations;
+CREATE POLICY emergency_drill_evaluations_update
+ON public.emergency_drill_evaluations FOR UPDATE TO authenticated
+USING (
+  organization_id = public.current_org_id()
+  AND (
+    public.is_hse_staff()
+    OR EXISTS (
+      SELECT 1 FROM public.emergency_drill_role_assignments a
+      WHERE a.organization_id = public.current_org_id()
+        AND a.drill_id = emergency_drill_evaluations.drill_id
+        AND a.profile_id = (public.current_profile()).id
+        AND a.assignment_role = 'evaluator'
+    )
+  )
+)
+WITH CHECK (
+  organization_id = public.current_org_id()
+  AND EXISTS (
+    SELECT 1 FROM public.emergency_drills d
+    WHERE d.id = drill_id AND d.organization_id = public.current_org_id()
+  )
+);
+
+CREATE OR REPLACE FUNCTION public.reschedule_emergency_drill_series(
+  p_group_id UUID,
+  p_base_drill_id UUID,
+  p_new_base_planned_at TIMESTAMPTZ
+)
+RETURNS INTEGER
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $$
+DECLARE base_time TIMESTAMPTZ; delta INTERVAL; affected INTEGER;
+BEGIN
+  IF NOT public.is_hse_staff() THEN
+    RAISE EXCEPTION 'Only HSE staff can reschedule a drill series.';
+  END IF;
+  SELECT planned_at INTO base_time
+  FROM public.emergency_drills
+  WHERE id = p_base_drill_id
+    AND recurrence_group_id = p_group_id
+    AND organization_id = public.current_org_id();
+  IF base_time IS NULL THEN
+    RAISE EXCEPTION 'The selected drill does not belong to this recurrence series.';
+  END IF;
+  delta := p_new_base_planned_at - base_time;
+  UPDATE public.emergency_drills
+  SET planned_at = planned_at + delta,
+      updated_by = (public.current_profile()).id,
+      updated_at = now()
+  WHERE recurrence_group_id = p_group_id
+    AND organization_id = public.current_org_id()
+    AND status = 'planned';
+  GET DIAGNOSTICS affected = ROW_COUNT;
+  RETURN affected;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.cancel_emergency_drill_series(
+  p_group_id UUID,
+  p_reason TEXT DEFAULT 'Cancelled by HSE manager'
+)
+RETURNS INTEGER
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $$
+DECLARE affected INTEGER;
+BEGIN
+  IF public.current_user_role() NOT IN ('super_admin','hse_manager') THEN
+    RAISE EXCEPTION 'Only HSE managers can cancel a drill series.';
+  END IF;
+  UPDATE public.emergency_drills
+  SET status = 'cancelled',
+      cancelled_reason = COALESCE(NULLIF(trim(p_reason),''),'Cancelled by HSE manager'),
+      updated_by = (public.current_profile()).id,
+      updated_at = now()
+  WHERE recurrence_group_id = p_group_id
+    AND organization_id = public.current_org_id()
+    AND status = 'planned';
+  GET DIAGNOSTICS affected = ROW_COUNT;
+  RETURN affected;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.reschedule_emergency_drill_series(UUID,UUID,TIMESTAMPTZ) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.cancel_emergency_drill_series(UUID,TEXT) TO authenticated;
