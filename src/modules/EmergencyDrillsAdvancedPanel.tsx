@@ -1,0 +1,117 @@
+import React, { useEffect, useState } from 'react';
+import { useHse } from '../context/HseContext';
+import { getSupabaseClient } from '../services/supabaseClient';
+import { UI_BTN_PRIMARY, UI_BTN_SECONDARY, UI_CARD, UI_INPUT_CLASS, UI_LABEL_CLASS } from '../components/ui/styles';
+
+type DrillRef = { id: string; organization_id: string; report_status?: string; approved_by?: string | null; approved_at?: string | null };
+type Msel = { id:string; inject_number:number; planned_offset_minutes:number; inject_title:string; inject_description:string; delivery_method:string; expected_action:string; controller_notes:string; status:'planned'|'delivered'|'skipped'; delivered_at?:string|null };
+type RoleRow = { id:string; profile_id:string; assignment_role:'controller'|'evaluator'|'observer'; notes:string };
+type DocRow = { id:string; file_name:string; storage_path:string; mime_type:string; file_size_bytes:number|null; document_type:string; description:string };
+type Review = { id:string; from_status:string; to_status:string; comment:string; actor_id:string|null; created_at:string };
+const statusLabel:Record<string,string>={draft:'پیش‌نویس',submitted:'ارسال‌شده',changes_requested:'نیازمند اصلاح',rejected:'ردشده',approved:'تأیید نهایی'};
+const roleLabel:Record<string,string>={controller:'Controller',evaluator:'Evaluator',observer:'Observer'};
+const input=UI_INPUT_CLASS;
+export const EmergencyDrillsAdvancedPanel:React.FC<{drill:DrillRef|null}>=({drill})=>{
+ const {snapshot,currentUser,environment,effectiveOnline,showToast}=useHse();
+ const [msel,setMsel]=useState<Msel[]>([]),[roles,setRoles]=useState<RoleRow[]>([]),[docs,setDocs]=useState<DocRow[]>([]),[reviews,setReviews]=useState<Review[]>([]);
+ const [busy,setBusy]=useState(false),[comment,setComment]=useState('');
+ const [inject,setInject]=useState({inject_number:'1',planned_offset_minutes:'0',inject_title:'',inject_description:'',delivery_method:'verbal',expected_action:'',controller_notes:''});
+ const [assignment,setAssignment]=useState({profile_id:'',assignment_role:'controller' as RoleRow['assignment_role'],notes:''});
+ const [doc,setDoc]=useState({file_name:'',storage_path:'',mime_type:'application/octet-stream',file_size_bytes:'',document_type:'other',description:''});
+ const canManage=['super_admin','hse_manager','hse_officer'].includes(currentUser?.role||'');
+ const canReview=['super_admin','hse_manager'].includes(currentUser?.role||'');
+ const reload=async()=>{
+  if(!drill)return;
+  if(environment==='production'){
+   const sb=getSupabaseClient(); if(!sb||!effectiveOnline)throw new Error('برای بارگذاری اطلاعات تکمیلی اتصال آنلاین لازم است.');
+   const [m,r,d,a]=await Promise.all([
+    sb.from('emergency_drill_msel').select('*').eq('organization_id',drill.organization_id).eq('drill_id',drill.id).order('inject_number'),
+    sb.from('emergency_drill_role_assignments').select('*').eq('organization_id',drill.organization_id).eq('drill_id',drill.id).order('created_at'),
+    sb.from('emergency_drill_documents').select('*').eq('organization_id',drill.organization_id).eq('drill_id',drill.id).order('created_at',{ascending:false}),
+    sb.from('emergency_drill_aar_reviews').select('*').eq('organization_id',drill.organization_id).eq('drill_id',drill.id).order('created_at',{ascending:false})
+   ]);
+   const err=m.error||r.error||d.error||a.error;if(err)throw err;
+   setMsel((m.data||[]) as Msel[]);setRoles((r.data||[]) as RoleRow[]);setDocs((d.data||[]) as DocRow[]);setReviews((a.data||[]) as Review[]);
+  }else{
+   const key='araz_hse_drill_advanced_'+snapshot.organization.id+'_'+drill.id;
+   const data=JSON.parse(localStorage.getItem(key)||'{}');
+   setMsel(data.msel||[]);setRoles(data.roles||[]);setDocs(data.docs||[]);setReviews(data.reviews||[]);
+  }
+ };
+ useEffect(()=>{setMsel([]);setRoles([]);setDocs([]);setReviews([]);if(drill)void reload().catch(e=>showToast('error',e instanceof Error?e.message:'بارگذاری ناموفق بود.'));},[drill?.id,environment,effectiveOnline]);
+ const persistDemo=(patch:Partial<{msel:Msel[];roles:RoleRow[];docs:DocRow[];reviews:Review[]}>)=>{
+  if(!drill)return;const key='araz_hse_drill_advanced_'+snapshot.organization.id+'_'+drill.id;
+  const old=JSON.parse(localStorage.getItem(key)||'{}');localStorage.setItem(key,JSON.stringify({...old,...patch}));
+ };
+ const run=async(fn:()=>Promise<void>,success:string)=>{setBusy(true);try{await fn();showToast('success',success);await reload();}catch(e){showToast('error',e instanceof Error?e.message:'عملیات ناموفق بود.');}finally{setBusy(false);}};
+ const addInject=()=>run(async()=>{
+  if(!drill||!inject.inject_title.trim())throw new Error('عنوان Inject الزامی است.');
+  const row={organization_id:drill.organization_id,drill_id:drill.id,inject_number:Number(inject.inject_number),planned_offset_minutes:Number(inject.planned_offset_minutes),inject_title:inject.inject_title.trim(),inject_description:inject.inject_description,delivery_method:inject.delivery_method,expected_action:inject.expected_action,controller_notes:inject.controller_notes,status:'planned'};
+  if(environment==='production'){const sb=getSupabaseClient();if(!sb)throw new Error('Supabase در دسترس نیست.');const {error}=await sb.from('emergency_drill_msel').insert(row);if(error)throw error;}
+  else{const next=[...msel,{...row,id:crypto.randomUUID()} as Msel].sort((a,b)=>a.inject_number-b.inject_number);setMsel(next);persistDemo({msel:next});}
+  setInject(p=>({...p,inject_number:String(Number(p.inject_number)+1),inject_title:'',inject_description:'',expected_action:'',controller_notes:''}));
+ },'Inject به MSEL اضافه شد.');
+ const updateInject=(item:Msel,status:Msel['status'])=>run(async()=>{
+  if(environment==='production'){const sb=getSupabaseClient();if(!sb)throw new Error('Supabase در دسترس نیست.');const {error}=await sb.from('emergency_drill_msel').update({status,delivered_at:status==='delivered'?new Date().toISOString():null,updated_at:new Date().toISOString()}).eq('id',item.id).eq('organization_id',drill!.organization_id);if(error)throw error;}
+  else{const next=msel.map(x=>x.id===item.id?{...x,status,delivered_at:status==='delivered'?new Date().toISOString():null}:x);setMsel(next);persistDemo({msel:next});}
+ },'وضعیت Inject به‌روزرسانی شد.');
+ const addRole=()=>run(async()=>{
+  if(!drill||!assignment.profile_id)throw new Error('کاربر را انتخاب کنید.');
+  const row={organization_id:drill.organization_id,drill_id:drill.id,profile_id:assignment.profile_id,assignment_role:assignment.assignment_role,notes:assignment.notes};
+  if(environment==='production'){const sb=getSupabaseClient();if(!sb)throw new Error('Supabase در دسترس نیست.');const {error}=await sb.from('emergency_drill_role_assignments').insert(row);if(error)throw error;}
+  else{const next=[...roles,{...row,id:crypto.randomUUID()} as RoleRow];setRoles(next);persistDemo({roles:next});}
+ },'نقش عملیاتی تخصیص یافت.');
+ const addDocument=()=>run(async()=>{
+  if(!drill||!doc.file_name.trim()||!doc.storage_path.trim())throw new Error('نام فایل و مسیر ذخیره‌سازی الزامی است.');
+  const row={organization_id:drill.organization_id,drill_id:drill.id,file_name:doc.file_name.trim(),storage_path:doc.storage_path.trim(),mime_type:doc.mime_type,file_size_bytes:doc.file_size_bytes?Number(doc.file_size_bytes):null,document_type:doc.document_type,description:doc.description,uploaded_by:currentUser?.id||null};
+  if(environment==='production'){const sb=getSupabaseClient();if(!sb)throw new Error('Supabase در دسترس نیست.');const {error}=await sb.from('emergency_drill_documents').insert(row);if(error)throw error;}
+  else{const next=[{...row,id:crypto.randomUUID()},...docs] as DocRow[];setDocs(next);persistDemo({docs:next});}
+  setDoc({file_name:'',storage_path:'',mime_type:'application/octet-stream',file_size_bytes:'',document_type:'other',description:''});
+ },'مشخصات سند ثبت شد.');
+ const reviewAar=(toStatus:'changes_requested'|'rejected'|'approved')=>run(async()=>{
+  if(!drill||!canReview)throw new Error('دسترسی بررسی AAR ندارید.');
+  if(!comment.trim()&&toStatus!=='approved')throw new Error('برای رد یا درخواست اصلاح، توضیح الزامی است.');
+  const patch:any={report_status:toStatus,aar_review_comment:comment.trim(),updated_by:currentUser?.id,updated_at:new Date().toISOString()};
+  if(toStatus==='approved'){patch.approved_by=currentUser?.id;patch.approved_at=new Date().toISOString();}
+  if(environment==='production'){const sb=getSupabaseClient();if(!sb)throw new Error('Supabase در دسترس نیست.');const {error}=await sb.from('emergency_drills').update(patch).eq('id',drill.id).eq('organization_id',drill.organization_id);if(error)throw error;}
+  else{const next=[...reviews,{id:crypto.randomUUID(),from_status:drill.report_status||'submitted',to_status,comment:comment.trim(),actor_id:currentUser?.id||null,created_at:new Date().toISOString()}];setReviews(next);persistDemo({reviews:next});}
+  setComment('');
+ },toStatus==='approved'?'گزارش AAR تأیید شد.':toStatus==='rejected'?'گزارش AAR رد شد.':'گزارش برای اصلاح بازگشت.');
+ const submitAgain=()=>run(async()=>{
+  if(!drill||!canManage)throw new Error('دسترسی ارسال گزارش ندارید.');
+  const patch={report_status:'submitted',aar_review_comment:'',approved_by:null,approved_at:null,updated_by:currentUser?.id,updated_at:new Date().toISOString()};
+  if(environment==='production'){const sb=getSupabaseClient();if(!sb)throw new Error('Supabase در دسترس نیست.');const {error}=await sb.from('emergency_drills').update(patch).eq('id',drill.id).eq('organization_id',drill.organization_id);if(error)throw error;}
+  else{const next=[...reviews,{id:crypto.randomUUID(),from_status:drill.report_status||'draft',to_status:'submitted',comment:'ارسال مجدد',actor_id:currentUser?.id||null,created_at:new Date().toISOString()}];setReviews(next);persistDemo({reviews:next});}
+ },'AAR مجدداً ارسال شد.');
+ if(!drill)return <section className={UI_CARD+' p-4'}><p>برای مشاهده MSEL، نقش‌ها، اسناد و تاریخچه AAR ابتدا یک مانور را از دفتر مانورها انتخاب کنید.</p></section>;
+ return <section className={UI_CARD+' p-4 space-y-6'}>
+  <header><h3 className="font-semibold text-lg">ابزارهای پیشرفته مانور</h3><p className="text-xs text-slate-500 mt-1">MSEL، تخصیص نقش‌ها، رجیستری اسناد و گردش‌کار بازبینی AAR · {drill.id.slice(0,8)}</p></header>
+  <div className="border-b pb-4 space-y-3">
+   <h4 className="font-semibold">گردش‌کار AAR و تاریخچه تصمیم‌ها</h4>
+   <div className="flex flex-wrap gap-2 items-center"><span className="text-sm">وضعیت فعلی: <b>{statusLabel[drill.report_status||'draft']||drill.report_status||'پیش‌نویس'}</b></span>
+    {canManage&&['changes_requested','rejected'].includes(drill.report_status||'')&&<button disabled={busy} onClick={()=>void submitAgain()} className={UI_BTN_PRIMARY}>ارسال مجدد برای بررسی</button>}
+   </div>
+   {canReview&&drill.report_status==='submitted'&&<><textarea className={input} rows={2} placeholder="نظر بازبین؛ برای درخواست اصلاح یا رد الزامی است" value={comment} onChange={e=>setComment(e.target.value)}/><div className="flex flex-wrap gap-2"><button disabled={busy} onClick={()=>void reviewAar('changes_requested')} className={UI_BTN_SECONDARY}>درخواست اصلاح</button><button disabled={busy} onClick={()=>void reviewAar('rejected')} className={UI_BTN_SECONDARY}>رد گزارش</button><button disabled={busy} onClick={()=>void reviewAar('approved')} className={UI_BTN_PRIMARY}>تأیید نهایی</button></div></>}
+   <div className="space-y-2">{reviews.length?reviews.map(x=><div key={x.id} className="border-r-2 border-slate-300 pr-3 py-1 text-sm"><b>{statusLabel[x.to_status]||x.to_status}</b><span className="text-xs text-slate-500 mr-2">{new Date(x.created_at).toLocaleString('fa-IR')}</span>{x.comment&&<p className="text-slate-600 mt-1">{x.comment}</p>}</div>):<p className="text-xs text-slate-500">هنوز سابقه بازبینی ثبت نشده است.</p>}</div>
+  </div>
+  <div className="border-b pb-4 space-y-3">
+   <h4 className="font-semibold">MSEL — فهرست رویدادهای تزریقی سناریو</h4>
+   {canManage&&<div className="grid md:grid-cols-3 gap-2"><input className={input} type="number" min="1" value={inject.inject_number} onChange={e=>setInject({...inject,inject_number:e.target.value})} placeholder="شماره Inject"/><input className={input} type="number" min="0" value={inject.planned_offset_minutes} onChange={e=>setInject({...inject,planned_offset_minutes:e.target.value})} placeholder="دقیقه از شروع"/><input className={input} value={inject.inject_title} onChange={e=>setInject({...inject,inject_title:e.target.value})} placeholder="عنوان Inject"/><input className={input} value={inject.inject_description} onChange={e=>setInject({...inject,inject_description:e.target.value})} placeholder="شرح محرک / پیام"/><select className={input} value={inject.delivery_method} onChange={e=>setInject({...inject,delivery_method:e.target.value})}><option value="verbal">شفاهی</option><option value="radio">بی‌سیم</option><option value="phone">تلفن</option><option value="written">پیام مکتوب</option><option value="simulated">شبیه‌سازی</option></select><input className={input} value={inject.expected_action} onChange={e=>setInject({...inject,expected_action:e.target.value})} placeholder="اقدام مورد انتظار"/><input className={input+' md:col-span-2'} value={inject.controller_notes} onChange={e=>setInject({...inject,controller_notes:e.target.value})} placeholder="یادداشت Controller"/><button disabled={busy} onClick={()=>void addInject()} className={UI_BTN_PRIMARY}>افزودن Inject</button></div>}
+   {msel.map(x=><div key={x.id} className="border rounded-lg p-3 flex flex-wrap justify-between gap-2"><div><b>{x.inject_number}. {x.inject_title}</b><p className="text-xs text-slate-500">{x.planned_offset_minutes} دقیقه · {x.delivery_method} · اقدام مورد انتظار: {x.expected_action||'—'}</p><p className="text-sm">{x.inject_description}</p></div><div className="flex items-center gap-2 text-sm"><span>{x.status==='delivered'?'ارسال‌شده':x.status==='skipped'?'ردشده':'برنامه‌ریزی‌شده'}</span>{canManage&&x.status==='planned'&&<><button disabled={busy} onClick={()=>void updateInject(x,'delivered')} className={UI_BTN_SECONDARY}>ثبت اجرا</button><button disabled={busy} onClick={()=>void updateInject(x,'skipped')} className={UI_BTN_SECONDARY}>رد کردن</button></>}</div></div>)}
+   {!msel.length&&<p className="text-xs text-slate-500">هنوز Inject تعریف نشده است.</p>}
+  </div>
+  <div className="border-b pb-4 space-y-3">
+   <h4 className="font-semibold">تخصیص نقش‌های عملیاتی</h4>
+   {canManage&&<div className="grid md:grid-cols-3 gap-2"><select className={input} value={assignment.profile_id} onChange={e=>setAssignment({...assignment,profile_id:e.target.value})}><option value="">انتخاب کاربر</option>{snapshot.users.filter(u=>u.status==='active').map(u=><option key={u.id} value={u.id}>{u.full_name} · {u.role}</option>)}</select><select className={input} value={assignment.assignment_role} onChange={e=>setAssignment({...assignment,assignment_role:e.target.value as RoleRow['assignment_role']})}>{Object.entries(roleLabel).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select><input className={input} value={assignment.notes} onChange={e=>setAssignment({...assignment,notes:e.target.value})} placeholder="شرح مسئولیت"/><button disabled={busy} onClick={()=>void addRole()} className={UI_BTN_PRIMARY}>تخصیص نقش</button></div>}
+   {roles.map(x=><div key={x.id} className="border-b py-2 text-sm"><b>{roleLabel[x.assignment_role]}</b> — {snapshot.users.find(u=>u.id===x.profile_id)?.full_name||x.profile_id}{x.notes&&<span className="text-slate-500"> · {x.notes}</span>}</div>)}
+   {!roles.length&&<p className="text-xs text-slate-500">نقشی تخصیص داده نشده است.</p>}
+  </div>
+  <div className="space-y-3">
+   <h4 className="font-semibold">رجیستری اسناد مانور</h4>
+   <p className="text-xs text-slate-500">این بخش مشخصات و مسیر فایل موجود در Storage را ثبت می‌کند؛ فایل را آپلود نمی‌کند. مسیر باید قبلاً در مخزن امن فایل ایجاد شده باشد.</p>
+   {canManage&&<div className="grid md:grid-cols-3 gap-2"><input className={input} value={doc.file_name} onChange={e=>setDoc({...doc,file_name:e.target.value})} placeholder="نام فایل"/><input className={input} value={doc.storage_path} onChange={e=>setDoc({...doc,storage_path:e.target.value})} placeholder="مسیر Storage"/><input className={input} value={doc.mime_type} onChange={e=>setDoc({...doc,mime_type:e.target.value})} placeholder="MIME type"/><input className={input} type="number" min="0" value={doc.file_size_bytes} onChange={e=>setDoc({...doc,file_size_bytes:e.target.value})} placeholder="حجم (byte)"/><select className={input} value={doc.document_type} onChange={e=>setDoc({...doc,document_type:e.target.value})}><option value="other">سایر</option><option value="scenario">سناریو</option><option value="map">نقشه</option><option value="checklist">چک‌لیست</option><option value="permit">مجوز</option><option value="report">گزارش</option><option value="photo">تصویر</option></select><input className={input} value={doc.description} onChange={e=>setDoc({...doc,description:e.target.value})} placeholder="توضیحات"/><button disabled={busy} onClick={()=>void addDocument()} className={UI_BTN_PRIMARY}>ثبت مشخصات سند</button></div>}
+   {docs.map(x=><div key={x.id} className="border-b py-2 text-sm"><b>{x.file_name}</b><p className="text-xs text-slate-500">{x.document_type} · {x.mime_type} · {x.storage_path}</p>{x.description&&<p>{x.description}</p>}</div>)}
+   {!docs.length&&<p className="text-xs text-slate-500">سندی ثبت نشده است.</p>}
+  </div>
+ </section>;
+};
