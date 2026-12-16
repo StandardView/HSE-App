@@ -2,6 +2,9 @@
 -- Apply through the reviewed deployment process; this migration is not deployed to Production by this change.
 
 ALTER TABLE public.emergency_drills
+  ADD COLUMN IF NOT EXISTS aar_review_comment TEXT NOT NULL DEFAULT '';
+
+ALTER TABLE public.emergency_drills
   DROP CONSTRAINT IF EXISTS emergency_drills_report_status_check;
 ALTER TABLE public.emergency_drills
   ADD CONSTRAINT emergency_drills_report_status_check
@@ -84,7 +87,7 @@ BEGIN
       (organization_id, drill_id, from_status, to_status, comment, actor_id)
     VALUES
       (NEW.organization_id, NEW.id, OLD.report_status, NEW.report_status,
-       COALESCE(current_setting('app.aar_review_comment', true), ''), (public.current_profile()).id);
+       COALESCE(NEW.aar_review_comment, ''), (public.current_profile()).id);
   END IF;
   RETURN NEW;
 END;
