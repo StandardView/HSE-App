@@ -201,6 +201,16 @@ WITH CHECK (
     SELECT 1 FROM public.emergency_drills d
     WHERE d.id = drill_id AND d.organization_id = public.current_org_id()
   )
+  AND (
+    public.is_hse_staff()
+    OR EXISTS (
+      SELECT 1 FROM public.emergency_drill_role_assignments a
+      WHERE a.organization_id = public.current_org_id()
+        AND a.drill_id = emergency_drill_msel.drill_id
+        AND a.profile_id = (public.current_profile()).id
+        AND a.assignment_role = 'controller'
+    )
+  )
 );
 
 DROP POLICY IF EXISTS emergency_drill_events_insert ON public.emergency_drill_events;
