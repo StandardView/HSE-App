@@ -49,7 +49,7 @@ export const EmergencyDrillsAdvancedPanel:React.FC<{drill:DrillRef|null;onDrillU
  };
  const run=async(fn:()=>Promise<void>,success:string)=>{setBusy(true);try{await fn();showToast('success',success);await reload();}catch(e){showToast('error',e instanceof Error?e.message:'عملیات ناموفق بود.');}finally{setBusy(false);}};
  const addInject=()=>run(async()=>{
-  if(!drill||!inject.inject_title.trim())throw new Error('عنوان Inject الزامی است.');
+  if(!drill||!inject.inject_title.trim())throw new Error('عنوان Inject الزامی است.');\n  if(!Number.isInteger(Number(inject.inject_number))||Number(inject.inject_number)<1)throw new Error('شماره Inject باید عدد صحیح مثبت باشد.');\n  if(!Number.isInteger(Number(inject.planned_offset_minutes))||Number(inject.planned_offset_minutes)<0)throw new Error('زمان Inject باید عدد صحیح نامنفی باشد.');
   const row={organization_id:drill.organization_id,drill_id:drill.id,inject_number:Number(inject.inject_number),planned_offset_minutes:Number(inject.planned_offset_minutes),inject_title:inject.inject_title.trim(),inject_description:inject.inject_description,delivery_method:inject.delivery_method,expected_action:inject.expected_action,controller_notes:inject.controller_notes,status:'planned'};
   if(environment==='production'){const sb=getSupabaseClient();if(!sb)throw new Error('Supabase در دسترس نیست.');const {error}=await sb.from('emergency_drill_msel').insert(row);if(error)throw error;}
   else{const next=[...msel,{...row,id:crypto.randomUUID()} as Msel].sort((a,b)=>a.inject_number-b.inject_number);setMsel(next);persistDemo({msel:next});}
@@ -90,7 +90,7 @@ export const EmergencyDrillsAdvancedPanel:React.FC<{drill:DrillRef|null;onDrillU
  const downloadDocument=async(item:DocRow)=>{
   let popup:Window|null=null;
   try{
-   if(environment!=='production'){showToast('warning','فایل‌های DEMO فقط رکورد نمایشی دارند و فایل باینری در Storage بارگذاری نمی‌شود.');return;}
+   if(environment!=='production'){showToast('warning','دانلود سند فقط در محیط Production فعال است.');return;}
    const sb=getSupabaseClient();if(!sb||!effectiveOnline)throw new Error('اتصال آنلاین در دسترس نیست.');
    popup=window.open('about:blank','_blank');
    const {data,error}=await sb.storage.from('emergency-drill-documents').createSignedUrl(item.storage_path,60);
@@ -159,8 +159,8 @@ export const EmergencyDrillsAdvancedPanel:React.FC<{drill:DrillRef|null;onDrillU
   </div>
   <div className="space-y-3">
    <h4 className="font-semibold">رجیستری اسناد مانور</h4>
-   <p className="text-xs text-slate-500">فایل‌ها در مخزن خصوصی ذخیره می‌شوند؛ حداکثر حجم ۲۰ مگابایت است. لینک دانلود موقت و فقط برای کاربر مجاز ساخته می‌شود.</p>
-   {canManage&&<div className="grid md:grid-cols-3 gap-2"><input className={input} value={doc.file_name} onChange={e=>setDoc({...doc,file_name:e.target.value})} placeholder="عنوان نمایشی فایل (اختیاری)"/><input className={input} type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,.pptx,.txt,.csv" onChange={e=>setSelectedFile(e.target.files?.[0]||null)}/><select className={input} value={doc.document_type} onChange={e=>setDoc({...doc,document_type:e.target.value})}><option value="other">سایر</option><option value="scenario">سناریو</option><option value="map">نقشه</option><option value="checklist">چک‌لیست</option><option value="permit">مجوز</option><option value="report">گزارش</option><option value="photo">تصویر</option></select><input className={input+' md:col-span-2'} value={doc.description} onChange={e=>setDoc({...doc,description:e.target.value})} placeholder="توضیحات"/><button disabled={busy||!selectedFile} onClick={()=>void addDocument()} className={UI_BTN_PRIMARY}>آپلود و ثبت سند</button></div>}
+   <p className="text-xs text-slate-500">در Production فایل‌ها در مخزن خصوصی ذخیره می‌شوند؛ حداکثر حجم ۲۰ مگابایت است. لینک دانلود موقت فقط برای HSE و افراد تخصیص‌یافته ساخته می‌شود. در DEMO آپلود باینری غیرفعال است.</p>
+   {canManage&&<div className="grid md:grid-cols-3 gap-2"><input disabled={environment!=='production'} className={input} value={doc.file_name} onChange={e=>setDoc({...doc,file_name:e.target.value})} placeholder="عنوان نمایشی فایل (اختیاری)"/><input disabled={environment!=='production'} className={input} type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,.pptx,.txt,.csv" onChange={e=>setSelectedFile(e.target.files?.[0]||null)}/><select className={input} value={doc.document_type} onChange={e=>setDoc({...doc,document_type:e.target.value})}><option value="other">سایر</option><option value="scenario">سناریو</option><option value="map">نقشه</option><option value="checklist">چک‌لیست</option><option value="permit">مجوز</option><option value="report">گزارش</option><option value="photo">تصویر</option></select><input className={input+' md:col-span-2'} value={doc.description} onChange={e=>setDoc({...doc,description:e.target.value})} placeholder="توضیحات"/><button disabled={busy||!selectedFile||environment!=='production'} onClick={()=>void addDocument()} className={UI_BTN_PRIMARY}>آپلود و ثبت سند</button></div>}
    {docs.map(x=><div key={x.id} className="border-b py-2 text-sm flex flex-wrap items-center justify-between gap-2"><div><b>{x.file_name}</b><p className="text-xs text-slate-500">{x.document_type} · {x.mime_type} · {Math.ceil((x.file_size_bytes||0)/1024)} KB</p>{x.description&&<p>{x.description}</p>}</div><button type="button" onClick={()=>void downloadDocument(x)} className={UI_BTN_SECONDARY}>دانلود امن</button></div>)}
    {!docs.length&&<p className="text-xs text-slate-500">سندی ثبت نشده است.</p>}
   </div>
