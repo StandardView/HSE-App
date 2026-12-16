@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Activity, CalendarDays, CheckCircle2, ClipboardList, Clock3, Plus, RefreshCw, ShieldAlert, Users } from 'lucide-react';
+import { Activity, CalendarDays, CheckCircle2, ClipboardList, Clock3, Plus, RefreshCw, ShieldAlert } from 'lucide-react';
 import { useHse } from '../context/HseContext';
 import { getSupabaseClient } from '../services/supabaseClient';
 import { PageHeader } from '../components/ui/PageHeader';
@@ -291,8 +291,8 @@ export const EmergencyDrillsModule: React.FC = () => {
           {canManage && <button type="button" onClick={() => setShowCreate(true)} className={UI_BTN_PRIMARY}><Plus className="w-4 h-4" />برنامه‌ریزی مانور</button>}
         </>} />
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
-        <div className={UI_CARD}><div className="text-xs text-slate-500 flex items-center gap-2"><CalendarDays className="w-4 h-4" />کل مانورها</div><div className="text-2xl font-bold mt-2">{toPersianDigits(stats.total)}</div></div>
-        <div className={UI_CARD}><div className="text-xs text-slate-500 flex items-center gap-2"><Clock3 className="w-4 h-4" />برنامه‌ریزی‌شده</div><div className="text-2xl font-bold mt-2">{toPersianDigits(stats.planned)}</div></div>
+        <div className={`${UI_CARD} p-4`}><div className="text-xs text-slate-500 flex items-center gap-2"><CalendarDays className="w-4 h-4" />کل مانورها</div><div className="text-2xl font-bold mt-2">{toPersianDigits(stats.total)}</div></div>
+        <div className={`${UI_CARD} p-4`}><div className="text-xs text-slate-500 flex items-center gap-2"><Clock3 className="w-4 h-4" />برنامه‌ریزی‌شده</div><div className="text-2xl font-bold mt-2">{toPersianDigits(stats.planned)}</div></div>
         <div className={UI_CARD}><div className="text-xs text-slate-500 flex items-center gap-2"><CheckCircle2 className="w-4 h-4" />تکمیل‌شده</div><div className="text-2xl font-bold mt-2">{toPersianDigits(stats.completed)}</div></div>
         <div className={UI_CARD}><div className="text-xs text-slate-500 flex items-center gap-2"><ShieldAlert className="w-4 h-4" />ایرادات بدون اقدام</div><div className="text-2xl font-bold mt-2">{toPersianDigits(stats.openIssues)}</div></div>
       </div>
