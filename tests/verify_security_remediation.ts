@@ -39,6 +39,7 @@ assert.match(drills, /CREATE OR REPLACE FUNCTION public\.start_emergency_drill/)
 assert.match(drills, /CREATE OR REPLACE FUNCTION public\.complete_emergency_drill/);
 assert.match(drills, /CREATE OR REPLACE FUNCTION public\.record_emergency_drill_observation/);
 assert.match(drills, /ON CONFLICT \(organization_id, client_op_id\)/);
+assert.match(drills, /Idempotency key was already used with a different observation payload/);
 assert.match(drills, /CREATE OR REPLACE FUNCTION public\.create_drill_observation_capa/);
 assert.match(drills, /auth\.uid\(\)/);
 assert.match(workspace, /rpc\('start_emergency_drill'/);
@@ -46,6 +47,13 @@ assert.match(workspace, /rpc\('complete_emergency_drill'/);
 assert.match(workspace, /rpc\('record_emergency_drill_observation'/);
 assert.match(workspace, /rpc\('create_drill_observation_capa'/);
 assert.match(workspace, /هیچ رکوردی ذخیره یا به‌روزرسانی نشد/);
+
+
+for (const [name, sql] of [['AAR history', aarHistory], ['tenant privacy', tenant], ['drill workflows', drills], ['user management', users]]) {
+  assert.doesNotMatch(sql, /^AS \$/m, `${name} has an invalid single-dollar function opener`);
+  assert.doesNotMatch(sql, /^\$;$/m, `${name} has an invalid single-dollar function closer`);
+  assert.equal((sql.match(/AS \$\$/g) || []).length, (sql.match(/^\$\$;$/gm) || []).length, `${name} has unbalanced dollar-quoted function bodies`);
+}
 
 assert.match(users, /CREATE OR REPLACE FUNCTION public\.create_managed_profile/);
 assert.match(users, /CREATE OR REPLACE FUNCTION public\.update_managed_profile/);
