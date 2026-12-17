@@ -50,7 +50,7 @@ assert.match(workspace, /هیچ رکوردی ذخیره یا به‌روزرسا
 
 
 for (const [name, sql] of [['AAR history', aarHistory], ['tenant privacy', tenant], ['drill workflows', drills], ['user management', users]]) {
-  assert.doesNotMatch(sql, /^AS \$$/m, \`\${name} has an invalid single-dollar function opener\`);
+  assert.doesNotMatch(sql, /^AS \$$/m, name + ' has an invalid single-dollar function opener');
   assert.doesNotMatch(sql, /^\$;$/m, `${name} has an invalid single-dollar function closer`);
   assert.equal((sql.match(/AS \$\$/g) || []).length, (sql.match(/^\$\$;$/gm) || []).length, `${name} has unbalanced dollar-quoted function bodies`);
 }
