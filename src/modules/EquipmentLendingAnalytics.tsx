@@ -19,6 +19,7 @@ type Props = {
 const fa=(n:number)=>new Intl.NumberFormat('fa-IR').format(n);
 const escapeHtml=(v:unknown)=>String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]||c));
 
+const statusText=(s:string)=>s==='returned'?'عودت کامل':s==='partially_returned'?'عودت جزئی':'تحویل باز';
 export const EquipmentLendingAnalytics:React.FC<Props>=({equipment,loans,departments,lastUpdated,onLoanFilter,onInventoryFilter,showToast})=>{
   const [period,setPeriod]=useState<'today'|'7d'|'month'|'3m'|'custom'|'all'>('3m');
   const [startDate,setStartDate]=useState('');
