@@ -99,7 +99,7 @@ ALTER TABLE public.hse_equipment_returns ADD CONSTRAINT hse_equipment_returns_re
 CREATE OR REPLACE FUNCTION public.guard_hse_loan_equipment_stock()
 RETURNS trigger LANGUAGE plpgsql
 SET search_path = pg_catalog, public, pg_temp
-AS $
+AS $$
 DECLARE v_outstanding integer;
 BEGIN
   SELECT coalesce(sum(li.quantity - li.returned_quantity),0)::integer INTO v_outstanding
@@ -115,7 +115,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 DROP TRIGGER IF EXISTS hse_loan_equipment_stock_guard ON public.hse_loan_equipment;
 CREATE TRIGGER hse_loan_equipment_stock_guard
 BEFORE UPDATE OF total_quantity, defective_quantity, is_consumable
