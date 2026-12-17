@@ -105,7 +105,8 @@ export function exportFullBackupJson(snapshot: HseDatabaseSnapshot): {
   const filename = `hotel-araz-hse-backup-${envTag}-${stamp}.json`;
 
   const payload = {
-    backup_version: '1.0',
+    backup_version: '1.1',
+    backup_type: 'application_snapshot_not_full_database_backup',
     system: 'Hotel Araz HSE Management System',
     environment: envTag,
     demo_notice: snapshot.organization.is_demo
@@ -113,6 +114,30 @@ export function exportFullBackupJson(snapshot: HseDatabaseSnapshot): {
       : 'PRODUCTION OPERATIONAL DATA',
     generated_at_iso: now.toISOString(),
     generated_at_jalali: formatJalaliDate(now, true),
+    backup_scope: {
+      included_snapshot_collections: [
+        'organization', 'departments', 'users', 'locations', 'templates',
+        'inspections', 'inspectionResponses', 'findings', 'correctiveActions',
+        'assets', 'assetInspections', 'riskAssessments', 'permits', 'incidents',
+        'notifications', 'auditEvents', 'riskConfig',
+      ],
+      excluded_data: [
+        'Supabase Auth credentials, sessions and invitation state',
+        'Emergency drill tables and their related records',
+        'Restricted incident medical notes stored separately from incidents',
+        'Supabase database schema, RLS policies, SQL functions and Edge Function secrets',
+      ],
+    },
+    attachment_policy: {
+      inline_data_urls: 'Included only when already present in the exported application snapshot.',
+      storage_objects: 'Binary objects in Supabase Storage are not downloaded or embedded; any stored paths or references are not a recoverable copy of the file.',
+      restore_requirement: 'Restore referenced Storage objects separately from a separately maintained file backup.',
+    },
+    restore_limitations: [
+      'This JSON is an application-data snapshot, not a complete PostgreSQL or Supabase project backup.',
+      'Importing this file does not recreate Auth users, Storage binaries, emergency drills, restricted incident medical notes, database policies, functions or secrets.',
+      'Validate organization and user mappings before restoring production data.',
+    ],
     data: snapshot,
   };
 
