@@ -28,6 +28,7 @@ migrations=(
   supabase/migrations/202612170001_tenant_and_incident_privacy_hardening.sql
   supabase/migrations/202612170002_atomic_drill_workflows_and_permit_expiry.sql
   supabase/migrations/202612170003_atomic_user_management.sql
+  supabase/migrations/202612180001_hse_equipment_lending.sql
 )
 
 for migration in "${migrations[@]}"; do
@@ -68,6 +69,20 @@ BEGIN
     WHERE tgname='emergency_drill_aar_review_history' AND NOT tgisinternal
   ) THEN
     RAISE EXCEPTION 'AAR review history trigger is missing';
+  END IF;
+  IF to_regclass('public.hse_loan_equipment') IS NULL
+     OR to_regclass('public.hse_equipment_loans') IS NULL
+     OR to_regclass('public.hse_equipment_loan_items') IS NULL
+     OR to_regclass('public.hse_equipment_returns') IS NULL THEN
+    RAISE EXCEPTION 'HSE equipment lending tables are missing';
+  END IF;
+  IF to_regprocedure('public.create_hse_equipment_loan(jsonb,jsonb,timestamptz,text,text)') IS NULL
+     OR to_regprocedure('public.return_hse_equipment_loan(uuid,text,jsonb,text,text)') IS NULL THEN
+    RAISE EXCEPTION 'HSE equipment lending RPCs are missing';
+  END IF;
+  IF NOT has_function_privilege('authenticated', 'public.create_hse_equipment_loan(jsonb,jsonb,timestamptz,text,text)', 'EXECUTE')
+     OR has_function_privilege('anon', 'public.create_hse_equipment_loan(jsonb,jsonb,timestamptz,text,text)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'HSE equipment lending RPC grants are not least-privilege';
   END IF;
   IF NOT has_table_privilege('authenticated', 'public.incident_sensitive_notes', 'SELECT')
      OR has_table_privilege('anon', 'public.incident_sensitive_notes', 'SELECT') THEN
