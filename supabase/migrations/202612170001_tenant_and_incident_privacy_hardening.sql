@@ -167,7 +167,7 @@ ALTER TABLE public.incident_sensitive_notes
   ON DELETE SET NULL (created_by);
 
 ALTER TABLE public.incident_sensitive_notes ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON public.incident_sensitive_notes FROM PUBLIC, anon;
+REVOKE ALL ON public.incident_sensitive_notes FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE ON public.incident_sensitive_notes TO authenticated;
 
 DROP POLICY IF EXISTS incident_sensitive_notes_select ON public.incident_sensitive_notes;
