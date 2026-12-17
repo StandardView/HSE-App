@@ -24,6 +24,18 @@ const roles = new Set([
 ]);
 const statuses = new Set(["active", "inactive", "suspended"]);
 
+const publicProfile = (profile: Record<string, unknown>) => ({
+  id: profile.id,
+  organization_id: profile.organization_id,
+  full_name: profile.full_name,
+  email: profile.email,
+  role: profile.role,
+  department_id: profile.department_id,
+  status: profile.status,
+  created_at: profile.created_at,
+  updated_at: profile.updated_at,
+});
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed." }, 405);
@@ -115,7 +127,7 @@ Deno.serve(async (req: Request) => {
       }, 500);
     }
 
-    return json({ profile, invitation_sent: true }, 201);
+    return json({ profile: publicProfile(profile as Record<string, unknown>), invitation_sent: true }, 201);
   }
 
   if (action === "update") {
@@ -165,7 +177,7 @@ Deno.serve(async (req: Request) => {
       }, 500);
     }
 
-    return json({ profile: updated }, 200);
+    return json({ profile: publicProfile(updated as Record<string, unknown>) }, 200);
   }
 
   return json({ error: "Unsupported action." }, 400);
