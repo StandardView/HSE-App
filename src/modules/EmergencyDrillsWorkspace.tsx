@@ -29,13 +29,13 @@ const severity:Record<string,string>={low:'کم',medium:'متوسط',high:'زی�
 const eventLabels:Record<string,string>={alarm_activated:'فعال‌سازی هشدار',response_started:'شروع واکنش',evacuation_started:'شروع تخلیه',area_cleared:'پاک‌سازی محدوده',headcount_completed:'تکمیل شمارش افراد',all_clear:'اعلام وضعیت ایمن',communication:'ارتباطات',observation:'مشاهده ارزیاب',other:'سایر'};
 const metricDefaults=[['alarm_response','زمان واکنش به هشدار','دقیقه'],['evacuation_time','زمان تخلیه کامل','دقیقه'],['headcount_completion','تکمیل شمارش افراد','درصد'],['team_readiness','آمادگی تیم پاسخ','درصد'],['system_performance','عملکرد سامانه‌های اضطراری','درصد']] as const;
 const localKey=(org:string)=>'araz_hse_drill_workspace_'+org;
-const observationOperationId = { current: '' as string };
 const uid=()=>crypto.randomUUID();
 const dt=(s:string)=>s?new Date(s).toLocaleString('fa-IR'):'—';
 const input=UI_INPUT_CLASS;
 const emptyForm=()=>({title:'',drill_type:'fire',scenario:'',objectives:'',location_id:'',department_id:'',lead_name:'',planned_at:new Date(Date.now()+7*86400000).toISOString().slice(0,16),participants_count:'0',recurrence:'none',recurrence_count:'4'});
 export const EmergencyDrillsWorkspace:React.FC=()=>{
  const {snapshot,currentUser,environment,effectiveOnline,showToast}=useHse();
+ const observationOperationId=useRef(uid());
  const [drills,setDrills]=useState<Drill[]>([]),[observations,setObservations]=useState<Observation[]>([]),[events,setEvents]=useState<DrillEvent[]>([]),[objectives,setObjectives]=useState<Objective[]>([]),[evaluations,setEvaluations]=useState<Evaluation[]>([]);
  const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[tab,setTab]=useState<Tab>('overview'),[selectedId,setSelectedId]=useState('');
  const [search,setSearch]=useState(''),[month,setMonth]=useState(new Date().toISOString().slice(0,7)),[showForm,setShowForm]=useState(false),[form,setForm]=useState(emptyForm());
