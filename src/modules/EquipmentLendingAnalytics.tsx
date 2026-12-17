@@ -12,9 +12,9 @@ type Props = {
   loans:AnalyticsLoan[];
   departments:Array<{id:string;name:string}>;
   lastUpdated:Date|null;
-  onLoanFilter:(filter:'overdue'|'partial'|'outstanding')=>void;
+  onLoanFilter:(filter:'overdue'|'partial'|'outstanding'|'open'|'returned'|'all')=>void;
   onInventoryFilter:(filter:'defective'|'zero')=>void;
-  showToast:(kind:string,message:string)=>void;
+  showToast:(kind:'success'|'error',message:string)=>void;
 };
 const fa=(n:number)=>new Intl.NumberFormat('fa-IR').format(n);
 const escapeHtml=(v:unknown)=>String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]||c));
@@ -50,7 +50,8 @@ export const EquipmentLendingAnalytics:React.FC<Props>=({equipment,loans,departm
       if(issueDate.getFullYear()===d.getFullYear()&&issueDate.getMonth()===d.getMonth())issued+=l.items.reduce((s,i)=>s+i.quantity,0);
       (l.returns||[]).forEach(r=>{const rd=new Date(r.returned_at);if(rd.getFullYear()===d.getFullYear()&&rd.getMonth()===d.getMonth())returned+=r.items.reduce((s,i)=>s+i.quantity,0);});
     });
-    return {key:d.getFullYear()+'-'+d.getMonth(),label:new Intl.DateTimeFormat('fa-IR-u-ca-persian',{month:'short'}).format(d),issued,returned};
+    const start=new Date(d.getFullYear(),d.getMonth(),1);const end=new Date(d.getFullYear(),d.getMonth()+1,0);
+    return {key:d.getFullYear()+'-'+d.getMonth(),label:new Intl.DateTimeFormat('fa-IR-u-ca-persian',{month:'short'}).format(d),issued,returned,start:start.toISOString().slice(0,10),end:end.toISOString().slice(0,10)};
   }),[loans,department]);
   const overdue=loans.filter(l=>['open','partially_returned'].includes(l.status)&&l.expected_return_at&&new Date(l.expected_return_at).getTime()<Date.now()&&(!department||l.department_name===department));
   const partial=loans.filter(l=>l.status==='partially_returned'&&(!department||l.department_name===department));
@@ -91,13 +92,13 @@ export const EquipmentLendingAnalytics:React.FC<Props>=({equipment,loans,departm
             <text x="80" y="76" textAnchor="middle" fill="currentColor" fontSize="22" fontWeight="700">{fa(total)}</text><text x="80" y="96" textAnchor="middle" fill="currentColor" opacity=".6" fontSize="10">کل پرونده‌ها</text>
           </svg>
           <div className="flex-1 w-full space-y-2">
-            {[{key:'open',label:'تحویل باز',value:counts.open,color:'#D97706',filter:'overdue' as const},{key:'partial',label:'عودت جزئی',value:counts.partial,color:'#2563EB',filter:'partial' as const},{key:'returned',label:'عودت کامل',value:counts.returned,color:'#059669',filter:'partial' as const}].map(x=><div key={x.key} className="flex justify-between items-center gap-2 rounded-lg px-2 py-2 text-sm"><span className="flex items-center gap-2"><i className="w-2.5 h-2.5 rounded-full" style={{background:x.color}}/>{x.label}</span><b className="tabular-nums">{fa(x.value)} <small className="font-normal text-slate-500">({fa(total?Math.round(x.value/total*100):0)}%)</small></b></div>)}
+            {[{key:'open',label:'تحویل باز',value:counts.open,color:'#D97706',filter:'open' as const},{key:'partial',label:'عودت جزئی',value:counts.partial,color:'#2563EB',filter:'partial' as const},{key:'returned',label:'عودت کامل',value:counts.returned,color:'#059669',filter:'returned' as const}].map(x=><button key={x.key} onClick={()=>onLoanFilter(x.filter)} className="w-full flex justify-between items-center gap-2 rounded-lg px-2 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-800 text-right"><span className="flex items-center gap-2"><i className="w-2.5 h-2.5 rounded-full" style={{background:x.color}}/>{x.label}</span><b className="tabular-nums">{fa(x.value)} <small className="font-normal text-slate-500">({fa(total?Math.round(x.value/total*100):0)}%)</small></b></button>)}
           </div>
         </div>
       </section>
       <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
         <div className="flex justify-between items-center mb-3"><h3 className="font-semibold text-sm">روند ماهانه تحویل و عودت</h3><span className="text-xs text-slate-500">تعداد اقلام</span></div>
-        <div className="flex items-end gap-2 h-44 pt-3">{monthly.map(m=><div key={m.key} className="flex-1 h-full flex flex-col justify-end items-center gap-1 min-w-0"><div className="w-full flex items-end justify-center gap-1 h-full"><div title={'تحویل: '+m.issued} className="w-3 sm:w-5 rounded-t bg-blue-600" style={{height:(m.issued/maxBar*100)+'%'}}/><div title={'عودت: '+m.returned} className="w-3 sm:w-5 rounded-t bg-emerald-500" style={{height:(m.returned/maxBar*100)+'%'}}/></div><span className="text-[10px] text-slate-500">{m.label}</span></div>)}</div>
+        <div className="flex items-end gap-2 h-44 pt-3">{monthly.map(m=><button type="button" title="نمایش آمار این ماه" onClick={()=>{setPeriod('custom');setStartDate(m.start);setEndDate(m.end);}} key={m.key} className="flex-1 h-full flex flex-col justify-end items-center gap-1 min-w-0"><div className="w-full flex items-end justify-center gap-1 h-full"><div title={'تحویل: '+m.issued} className="w-3 sm:w-5 rounded-t bg-blue-600" style={{height:(m.issued/maxBar*100)+'%'}}/><div title={'عودت: '+m.returned} className="w-3 sm:w-5 rounded-t bg-emerald-500" style={{height:(m.returned/maxBar*100)+'%'}}/></div><span className="text-[10px] text-slate-500">{m.label}</span></button>)}</div>
         <div className="flex justify-center gap-4 mt-3 text-xs"><span className="flex items-center gap-1"><i className="w-2.5 h-2.5 rounded-sm bg-blue-600"/>تحویل</span><span className="flex items-center gap-1"><i className="w-2.5 h-2.5 rounded-sm bg-emerald-500"/>عودت</span></div>
       </section>
     </div>
