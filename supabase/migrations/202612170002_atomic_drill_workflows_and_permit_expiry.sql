@@ -66,7 +66,7 @@ RETURNS integer
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
-AS $
+AS $$
 DECLARE
   v_profile public.profiles%ROWTYPE;
   v_count integer;
@@ -103,7 +103,7 @@ BEGIN
   GET DIAGNOSTICS v_count = ROW_COUNT;
   RETURN v_count;
 END;
-$;
+$$;
 
 REVOKE ALL ON FUNCTION public.expire_due_permits() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.expire_due_permits() TO authenticated;
