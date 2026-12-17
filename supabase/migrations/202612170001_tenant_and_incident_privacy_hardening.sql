@@ -215,4 +215,155 @@ USING (
 -- Remove the sensitive field only after its data has been copied successfully.
 ALTER TABLE public.incidents DROP COLUMN IF EXISTS sensitive_notes_restricted;
 
+
+-- Incident writes keep the incident row, restricted notes and audit event in one transaction.
+CREATE OR REPLACE FUNCTION public.create_incident_with_sensitive_notes(
+  p_code text,
+  p_incident_type text,
+  p_occurred_at timestamptz,
+  p_location_id uuid,
+  p_department_id uuid,
+  p_title text,
+  p_description text,
+  p_immediate_action text,
+  p_investigation_findings text DEFAULT '',
+  p_root_cause text DEFAULT '',
+  p_is_confidential boolean DEFAULT true,
+  p_medical_notes text DEFAULT ''
+)
+RETURNS public.incidents
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $
+DECLARE
+  v_profile public.profiles%ROWTYPE;
+  v_incident public.incidents%ROWTYPE;
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'Authentication required.' USING ERRCODE = '42501';
+  END IF;
+  SELECT * INTO v_profile FROM public.profiles
+  WHERE auth_user_id = auth.uid() AND status = 'active' LIMIT 1;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Active organization profile required.' USING ERRCODE = '42501';
+  END IF;
+  IF p_incident_type NOT IN ('incident','near_miss','property_damage','fire_event','environmental','work_injury')
+     OR p_occurred_at IS NULL
+     OR NULLIF(btrim(p_code),'') IS NULL
+     OR NULLIF(btrim(p_title),'') IS NULL
+     OR NULLIF(btrim(p_description),'') IS NULL
+     OR NULLIF(btrim(p_immediate_action),'') IS NULL THEN
+    RAISE EXCEPTION 'Required incident fields are invalid.' USING ERRCODE = '22023';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.locations WHERE id=p_location_id AND organization_id=v_profile.organization_id)
+     OR NOT EXISTS (SELECT 1 FROM public.departments WHERE id=p_department_id AND organization_id=v_profile.organization_id) THEN
+    RAISE EXCEPTION 'Incident location and department must belong to the active organization.' USING ERRCODE = '23503';
+  END IF;
+  IF NULLIF(btrim(COALESCE(p_medical_notes,'')),'') IS NOT NULL
+     AND v_profile.role NOT IN ('super_admin','hse_manager','hse_officer') THEN
+    RAISE EXCEPTION 'Only HSE staff may submit restricted medical notes.' USING ERRCODE = '42501';
+  END IF;
+
+  INSERT INTO public.incidents
+    (organization_id, code, incident_type, occurred_at, location_id, department_id,
+     title, description, immediate_action, investigation_findings, root_cause,
+     is_confidential, status, reported_by, created_by, updated_by)
+  VALUES
+    (v_profile.organization_id, btrim(p_code), p_incident_type, p_occurred_at,
+     p_location_id, p_department_id, btrim(p_title), btrim(p_description),
+     btrim(p_immediate_action), NULLIF(btrim(COALESCE(p_investigation_findings,'')),''),
+     NULLIF(btrim(COALESCE(p_root_cause,'')),''),
+     COALESCE(p_is_confidential,true), 'reported', v_profile.id, v_profile.id, v_profile.id)
+  RETURNING * INTO v_incident;
+
+  IF NULLIF(btrim(COALESCE(p_medical_notes,'')),'') IS NOT NULL THEN
+    INSERT INTO public.incident_sensitive_notes
+      (organization_id, incident_id, medical_notes, created_by)
+    VALUES (v_profile.organization_id, v_incident.id, p_medical_notes, v_profile.id);
+  END IF;
+
+  INSERT INTO public.audit_events
+    (organization_id, actor_id, actor_name, actor_role, action, entity_type, entity_id, details)
+  VALUES
+    (v_profile.organization_id, v_profile.id, v_profile.full_name, v_profile.role,
+     'ثبت گزارش حادثه / شبه حادثه', 'incident', v_incident.id,
+     jsonb_build_object('code', v_incident.code, 'title', v_incident.title));
+  RETURN v_incident;
+END;
+$;
+
+CREATE OR REPLACE FUNCTION public.update_incident_with_sensitive_notes(
+  p_incident_id uuid,
+  p_status text,
+  p_investigation_findings text,
+  p_root_cause text,
+  p_immediate_action text,
+  p_medical_notes text
+)
+RETURNS public.incidents
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $
+DECLARE
+  v_profile public.profiles%ROWTYPE;
+  v_incident public.incidents%ROWTYPE;
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'Authentication required.' USING ERRCODE = '42501';
+  END IF;
+  SELECT * INTO v_profile FROM public.profiles
+  WHERE auth_user_id = auth.uid() AND status = 'active' LIMIT 1;
+  IF NOT FOUND OR v_profile.role NOT IN ('super_admin','hse_manager','hse_officer') THEN
+    RAISE EXCEPTION 'Active HSE profile required.' USING ERRCODE = '42501';
+  END IF;
+  IF p_status NOT IN ('reported','investigating','action_required','closed') THEN
+    RAISE EXCEPTION 'Invalid incident status.' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT * INTO v_incident FROM public.incidents
+  WHERE id = p_incident_id AND organization_id = v_profile.organization_id
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Incident not found in the active organization.' USING ERRCODE = 'P0002';
+  END IF;
+
+  UPDATE public.incidents
+  SET status = p_status,
+      investigation_findings = NULLIF(btrim(COALESCE(p_investigation_findings,'')),''),
+      root_cause = NULLIF(btrim(COALESCE(p_root_cause,'')),''),
+      immediate_action = btrim(COALESCE(p_immediate_action,'')),
+      updated_by = v_profile.id,
+      updated_at = now()
+  WHERE id = p_incident_id
+  RETURNING * INTO v_incident;
+
+  IF NULLIF(btrim(COALESCE(p_medical_notes,'')),'') IS NULL THEN
+    DELETE FROM public.incident_sensitive_notes
+    WHERE incident_id = p_incident_id AND organization_id = v_profile.organization_id;
+  ELSE
+    INSERT INTO public.incident_sensitive_notes
+      (organization_id, incident_id, medical_notes, created_by)
+    VALUES (v_profile.organization_id, p_incident_id, p_medical_notes, v_profile.id)
+    ON CONFLICT (incident_id) DO UPDATE
+    SET medical_notes = EXCLUDED.medical_notes,
+        updated_at = now();
+  END IF;
+
+  INSERT INTO public.audit_events
+    (organization_id, actor_id, actor_name, actor_role, action, entity_type, entity_id, details)
+  VALUES
+    (v_profile.organization_id, v_profile.id, v_profile.full_name, v_profile.role,
+     'به‌روزرسانی بررسی حادثه', 'incident', v_incident.id,
+     jsonb_build_object('code', v_incident.code, 'status', v_incident.status));
+  RETURN v_incident;
+END;
+$;
+
+REVOKE ALL ON FUNCTION public.create_incident_with_sensitive_notes(text,text,timestamptz,uuid,uuid,text,text,text,text,text,boolean,text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.update_incident_with_sensitive_notes(uuid,text,text,text,text,text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.create_incident_with_sensitive_notes(text,text,timestamptz,uuid,uuid,text,text,text,text,text,boolean,text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.update_incident_with_sensitive_notes(uuid,text,text,text,text,text) TO authenticated;
+
 COMMIT;
