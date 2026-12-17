@@ -313,14 +313,14 @@ RETURNS trigger
 LANGUAGE plpgsql
 SECURITY INVOKER
 SET search_path = pg_catalog, public, pg_temp
-AS $
+AS $$
 BEGIN
   IF NEW.uploaded_by IS DISTINCT FROM OLD.uploaded_by THEN
     RAISE EXCEPTION 'Document uploader attribution is immutable.';
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 
 DROP TRIGGER IF EXISTS emergency_drill_document_uploader_immutable ON public.emergency_drill_documents;
 CREATE TRIGGER emergency_drill_document_uploader_immutable
@@ -332,7 +332,7 @@ RETURNS trigger
 LANGUAGE plpgsql
 SECURITY INVOKER
 SET search_path = pg_catalog, public, pg_temp
-AS $
+AS $$
 BEGIN
   IF OLD.delivered_by IS NOT NULL AND NEW.delivered_by IS DISTINCT FROM OLD.delivered_by THEN
     RAISE EXCEPTION 'MSEL delivery attribution is immutable once recorded.';
@@ -343,7 +343,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 
 DROP TRIGGER IF EXISTS emergency_drill_msel_delivery_actor_guard ON public.emergency_drill_msel;
 CREATE TRIGGER emergency_drill_msel_delivery_actor_guard
