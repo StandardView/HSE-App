@@ -104,6 +104,16 @@ export function exportFullBackupJson(snapshot: HseDatabaseSnapshot): {
   const envTag = snapshot.organization.is_demo ? 'DEMO' : 'PRODUCTION';
   const filename = `hotel-araz-hse-backup-${envTag}-${stamp}.json`;
 
+  const backupSnapshot: HseDatabaseSnapshot = {
+    ...snapshot,
+    // Medical notes live in a separately protected table and are intentionally
+    // excluded from portable JSON exports, even when the exporter is HSE staff.
+    incidents: snapshot.incidents.map((incident) => ({
+      ...incident,
+      sensitive_notes_restricted: '',
+    })),
+  };
+
   const payload = {
     backup_version: '1.1',
     backup_type: 'application_snapshot_not_full_database_backup',
@@ -138,7 +148,7 @@ export function exportFullBackupJson(snapshot: HseDatabaseSnapshot): {
       'Importing this file does not recreate Auth users, Storage binaries, emergency drills, restricted incident medical notes, database policies, functions or secrets.',
       'Validate organization and user mappings before restoring production data.',
     ],
-    data: snapshot,
+    data: backupSnapshot,
   };
 
   const json = JSON.stringify(payload, null, 2);
