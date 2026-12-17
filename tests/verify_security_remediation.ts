@@ -44,6 +44,11 @@ assert.match(drills, /CREATE OR REPLACE FUNCTION public\.create_drill_observatio
 assert.match(drills, /auth\.uid\(\)/);
 assert.match(drills, /recorded_by = \(public\.current_profile\(\)\)\.id/);
 assert.match(drills, /evaluated_by = \(public\.current_profile\(\)\)\.id/);
+assert.match(drills, /assignment_role IN \('controller','evaluator'\)/);
+assert.match(drills, /assignment_role = 'evaluator'/);
+assert.match(drills, /delivered_by IS NULL OR delivered_by = \(public\.current_profile\(\)\)\.id/);
+assert.match(drills, /uploaded_by = \(public\.current_profile\(\)\)\.id/);
+assert.match(drills, /REVOKE ALL ON public\.emergency_drill_aar_reviews FROM PUBLIC, anon, authenticated, service_role/);
 assert.match(workspace, /rpc\('start_emergency_drill'/);
 assert.match(workspace, /rpc\('complete_emergency_drill'/);
 assert.match(workspace, /rpc\('record_emergency_drill_observation'/);
