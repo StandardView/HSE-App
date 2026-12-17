@@ -14,7 +14,10 @@ BEGIN
   FOR t IN
     SELECT c.table_name
     FROM information_schema.columns c
+    JOIN information_schema.tables tab
+      ON tab.table_schema = c.table_schema AND tab.table_name = c.table_name
     WHERE c.table_schema = 'public'
+      AND tab.table_type = 'BASE TABLE'
       AND c.column_name IN ('id', 'organization_id')
     GROUP BY c.table_name
     HAVING count(DISTINCT c.column_name) = 2
