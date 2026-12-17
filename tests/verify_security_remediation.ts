@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+const tenant = read('../supabase/migrations/202612170001_tenant_and_incident_privacy_hardening.sql');
+const drills = read('../supabase/migrations/202612170002_atomic_drill_workflows_and_permit_expiry.sql');
+const users = read('../supabase/migrations/202612170003_atomic_user_management.sql');
+const edge = read('../supabase/functions/manage-user/index.ts');
+const workspace = read('../src/modules/EmergencyDrillsWorkspace.tsx');
+const cloud = read('../src/services/hseCloud.ts');
+const context = read('../src/context/HseContext.tsx');
+const exports = read('../src/utils/exportUtils.ts');
+const docs = read('../docs/SUPABASE_SETUP.md');
+
+assert.match(tenant, /FOREIGN KEY \(%I, organization_id\)/);
+assert.match(tenant, /incident_sensitive_notes/);
+assert.match(tenant, /CREATE POLICY incident_sensitive_notes_select/);
+assert.match(tenant, /DROP COLUMN IF EXISTS sensitive_notes_restricted/);
+assert.match(tenant, /create_incident_with_sensitive_notes/);
+assert.match(tenant, /update_incident_with_sensitive_notes/);
+assert.match(cloud, /from\('incident_sensitive_notes'\)/);
+assert.match(cloud, /\['super_admin', 'hse_manager', 'hse_officer'\]/);
+assert.match(context, /rpc\('create_incident_with_sensitive_notes'/);
+assert.match(context, /rpc\('update_incident_with_sensitive_notes'/);
+
+assert.match(drills, /emergency_drill_completed_headcount_valid/);
+assert.match(drills, /NEW\.end_time <= now\(\)/);
+assert.match(drills, /CREATE OR REPLACE FUNCTION public\.start_emergency_drill/);
+assert.match(drills, /CREATE OR REPLACE FUNCTION public\.complete_emergency_drill/);
+assert.match(drills, /CREATE OR REPLACE FUNCTION public\.record_emergency_drill_observation/);
+assert.match(drills, /ON CONFLICT \(organization_id, client_op_id\)/);
+assert.match(drills, /CREATE OR REPLACE FUNCTION public\.create_drill_observation_capa/);
+assert.match(drills, /auth\.uid\(\)/);
+assert.match(workspace, /rpc\('start_emergency_drill'/);
+assert.match(workspace, /rpc\('complete_emergency_drill'/);
+assert.match(workspace, /rpc\('record_emergency_drill_observation'/);
+assert.match(workspace, /rpc\('create_drill_observation_capa'/);
+assert.match(workspace, /هیچ رکوردی ذخیره یا به‌روزرسانی نشد/);
+
+assert.match(users, /CREATE OR REPLACE FUNCTION public\.create_managed_profile/);
+assert.match(users, /CREATE OR REPLACE FUNCTION public\.update_managed_profile/);
+assert.match(users, /FOR UPDATE/);
+assert.match(users, /The last active Super Admin cannot be demoted or deactivated/);
+assert.match(users, /INSERT INTO public\.audit_events/);
+assert.match(edge, /admin\.rpc\("create_managed_profile"/);
+assert.match(edge, /admin\.rpc\("update_managed_profile"/);
+assert.doesNotMatch(edge, /\.from\("profiles"\)\.(insert|update)\(/);
+
+assert.match(exports, /application_snapshot_not_full_database_backup/);
+assert.match(exports, /storage_objects/);
+assert.match(exports, /sensitive_notes_restricted: ''/);
+assert.match(docs, /ترتیب کامل اجرای Migrationها/);
+assert.match(docs, /202612170001_tenant_and_incident_privacy_hardening/);
+assert.match(docs, /202612170002_atomic_drill_workflows_and_permit_expiry/);
+assert.match(docs, /202612170003_atomic_user_management/);
+
+console.log('Security remediation source-contract checks passed.');
