@@ -154,6 +154,15 @@ ON CONFLICT (incident_id) DO UPDATE
 SET medical_notes = EXCLUDED.medical_notes,
     updated_at = now();
 
+
+ALTER TABLE public.incident_sensitive_notes
+  DROP CONSTRAINT IF EXISTS incident_sensitive_notes_created_by_fkey;
+ALTER TABLE public.incident_sensitive_notes
+  ADD CONSTRAINT incident_sensitive_notes_created_by_tenant_fk
+  FOREIGN KEY (created_by, organization_id)
+  REFERENCES public.profiles(id, organization_id)
+  ON DELETE SET NULL (created_by);
+
 ALTER TABLE public.incident_sensitive_notes ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.incident_sensitive_notes FROM PUBLIC, anon;
 GRANT SELECT, INSERT, UPDATE ON public.incident_sensitive_notes TO authenticated;
