@@ -84,7 +84,7 @@ export const EquipmentLendingAnalytics:React.FC<Props>=({equipment,loans,departm
       <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
         <div className="flex justify-between items-center mb-1"><h3 className="font-semibold text-sm">وضعیت پرونده‌های تحویل</h3><span className="text-xs text-slate-500">{fa(total)} پرونده</span></div><p className="text-[11px] text-slate-500 mb-3">برای مشاهده پرونده‌های هر وضعیت، روی بخش نمودار یا عنوان آن کلیک کنید.</p>
         <div className="flex flex-col sm:flex-row items-center gap-4">
-          <svg viewBox="0 0 160 160" className="w-40 h-40 shrink-0" role="img" aria-label="نمودار دونات وضعیت پرونده‌ها">
+          <svg viewBox="0 0 160 160" className="w-40 h-40 shrink-0" role="group" aria-label="نمودار تعاملی دونات وضعیت پرونده‌ها">
             <circle cx="80" cy="80" r="58" fill="none" stroke="currentColor" opacity=".12" strokeWidth="22"/>
             {([{key:'open',value:counts.open,color:'#D97706'},{key:'partial',value:counts.partial,color:'#2563EB'},{key:'returned',value:counts.returned,color:'#059669'}] as const).map((seg,index)=>{
               const circumference=364.42;const offset=index===0?0:index===1?counts.open/Math.max(1,total)*circumference:(counts.open+counts.partial)/Math.max(1,total)*circumference;
