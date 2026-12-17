@@ -243,7 +243,16 @@ BEGIN
   VALUES
     (v_profile.organization_id, p_drill_id, btrim(p_description), p_severity,
      COALESCE(p_immediate_action,''), p_assigned_to, p_due_date, v_profile.id, p_client_op_id)
+  ON CONFLICT (organization_id, client_op_id)
+    WHERE client_op_id IS NOT NULL
+    DO NOTHING
   RETURNING * INTO v_observation;
+
+  IF NOT FOUND THEN
+    SELECT * INTO v_observation FROM public.emergency_drill_observations
+    WHERE organization_id = v_profile.organization_id AND client_op_id = p_client_op_id;
+    RETURN v_observation;
+  END IF;
 
   INSERT INTO public.emergency_drill_events
     (organization_id, drill_id, event_type, title, details, occurred_at, recorded_by)
