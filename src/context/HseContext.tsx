@@ -440,6 +440,10 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
 
       try {
+        if (['super_admin', 'hse_manager', 'hse_officer'].includes(profile.role)) {
+          const { error: expiryError } = await sb.rpc('expire_due_permits');
+          if (expiryError) throw new Error(`به‌روزرسانی وضعیت مجوزهای منقضی‌شده ناموفق بود: ${expiryError.message}`);
+        }
         const [orgResult, deptResult, locationResult, usersResult, assetsResult, assetInspectionsResult, permitsResult, operational] =
           await Promise.all([
             sb.from('organizations').select('*').eq('id', profile.organization_id).single(),
@@ -1678,18 +1682,22 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (environment === 'production') {
       const sb = getSupabaseClient();
       if (!sb) throw new Error('اتصال Supabase در دسترس نیست.');
-      const { error } = await sb.from('incidents').insert({
-        id, organization_id: inc.organization_id, code, incident_type: inc.incident_type,
-        occurred_at: inc.occurred_at, location_id: inc.location_id, department_id: inc.department_id,
-        title: inc.title, description: inc.description, immediate_action: inc.immediate_action,
-        investigation_findings: inc.investigation_findings || null, root_cause: inc.root_cause || null,
-        sensitive_notes_restricted: inc.sensitive_notes_restricted || null, is_confidential: inc.is_confidential,
-        status: inc.status, reported_by: user.id, created_by: user.id, updated_by: user.id,
-        created_at: now, updated_at: now,
+      const { data: savedIncident, error } = await sb.rpc('create_incident_with_sensitive_notes', {
+        p_incident_id: id,
+        p_code: code,
+        p_incident_type: inc.incident_type,
+        p_occurred_at: inc.occurred_at,
+        p_location_id: inc.location_id,
+        p_department_id: inc.department_id,
+        p_title: inc.title,
+        p_description: inc.description,
+        p_immediate_action: inc.immediate_action,
+        p_investigation_findings: inc.investigation_findings || '',
+        p_root_cause: inc.root_cause || '',
+        p_is_confidential: inc.is_confidential,
+        p_medical_notes: inc.sensitive_notes_restricted || '',
       });
-      if (error) throw new Error(`ثبت حادثه در پایگاه داده مرکزی ناموفق بود: ${error.message}`);
-      await writeCloudAuditEvent(sb, user, snapshot.organization.id, 'ثبت گزارش حادثه / شبه حادثه', 'incident', id, `${code}: ${inc.title}`)
-        .catch(() => showToast('warning', 'حادثه ذخیره شد، اما ثبت رویداد ممیزی ناموفق بود.'));
+      if (error || !savedIncident) throw new Error(`ثبت حادثه در پایگاه داده مرکزی ناموفق بود: ${error?.message || 'پاسخ خالی سرور'}`);
     }
     const nextSnap: HseDatabaseSnapshot = {
       ...snapshot, incidents: [inc, ...snapshot.incidents],
@@ -1712,15 +1720,15 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (environment === 'production') {
       const sb = getSupabaseClient();
       if (!sb) throw new Error('اتصال Supabase در دسترس نیست.');
-      const { data, error } = await sb.from('incidents').update({
-        status: updated.status, investigation_findings: updated.investigation_findings || null,
-        root_cause: updated.root_cause || null, sensitive_notes_restricted: updated.sensitive_notes_restricted || null,
-        immediate_action: updated.immediate_action, updated_by: user.id, updated_at: now,
-      }).eq('id', id).eq('organization_id', snapshot.organization.id).select('id').maybeSingle();
-      if (error) throw new Error(`به‌روزرسانی حادثه در سرور ناموفق بود: ${error.message}`);
-      if (!data) throw new Error('حادثه در سرور یافت نشد یا دسترسی کافی ندارید.');
-      await writeCloudAuditEvent(sb, user, snapshot.organization.id, 'به‌روزرسانی بررسی حادثه', 'incident', id, `${existing.code} -> ${updated.status}`)
-        .catch(() => showToast('warning', 'حادثه به‌روزرسانی شد، اما ثبت رویداد ممیزی ناموفق بود.'));
+      const { data, error } = await sb.rpc('update_incident_with_sensitive_notes', {
+        p_incident_id: id,
+        p_status: updated.status,
+        p_investigation_findings: updated.investigation_findings || '',
+        p_root_cause: updated.root_cause || '',
+        p_immediate_action: updated.immediate_action,
+        p_medical_notes: updated.sensitive_notes_restricted || '',
+      });
+      if (error || !data) throw new Error(`به‌روزرسانی حادثه در سرور ناموفق بود: ${error?.message || 'پاسخ خالی سرور'}`);
     }
     const nextSnap: HseDatabaseSnapshot = {
       ...snapshot, incidents: snapshot.incidents.map((i) => (i.id === id ? updated : i)),

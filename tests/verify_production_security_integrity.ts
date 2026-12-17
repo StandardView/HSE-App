@@ -6,6 +6,7 @@ const migration = read('../supabase/migrations/202612160003_production_security_
 const rls = read('../supabase/rls.sql');
 const schema = read('../supabase/schema.sql');
 const edge = read('../supabase/functions/manage-user/index.ts');
+const userManagementMigration = read('../supabase/migrations/202612170003_atomic_user_management.sql');
 const context = read('../src/context/HseContext.tsx');
 const cloud = read('../src/services/hseCloud.ts');
 const backupUi = read('../src/modules/ReportsBackupModule.tsx');
@@ -24,7 +25,7 @@ assert.match(edge, /auth\.getUser\(token\)/);
 assert.match(edge, /actor\.role !== "super_admin"/);
 assert.match(edge, /inviteUserByEmail/);
 assert.match(edge, /admin\.auth\.admin\.updateUserById/);
-assert.match(edge, /last active Super Admin/i);
+assert.match(userManagementMigration, /last active Super Admin/i);
 
 assert.match(context, /functions\.invoke\('manage-user'/);
 assert.match(context, /rpc\('record_asset_inspection_bundle'/);

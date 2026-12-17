@@ -24,6 +24,18 @@ const roles = new Set([
 ]);
 const statuses = new Set(["active", "inactive", "suspended"]);
 
+const publicProfile = (profile: Record<string, unknown>) => ({
+  id: profile.id,
+  organization_id: profile.organization_id,
+  full_name: profile.full_name,
+  email: profile.email,
+  role: profile.role,
+  department_id: profile.department_id,
+  status: profile.status,
+  created_at: profile.created_at,
+  updated_at: profile.updated_at,
+});
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed." }, 405);
@@ -98,40 +110,24 @@ Deno.serve(async (req: Request) => {
       return json({ error: inviteError?.message || "User invitation failed." }, 400);
     }
 
-    const now = new Date().toISOString();
-    const { data: profile, error: profileError } = await admin
-      .from("profiles")
-      .insert({
-        auth_user_id: invited.user.id,
-        organization_id: actor.organization_id,
-        full_name: fullName,
-        email,
-        role,
-        department_id: departmentId,
-        status: "active",
-        created_at: now,
-        updated_at: now,
-      })
-      .select("id, organization_id, full_name, email, role, department_id, status, created_at, updated_at")
-      .single();
-
-    if (profileError || !profile) {
-      await admin.auth.admin.deleteUser(invited.user.id);
-      return json({ error: profileError?.message || "Profile creation failed; invited auth user was rolled back." }, 500);
-    }
-
-    await admin.from("audit_events").insert({
-      organization_id: actor.organization_id,
-      actor_id: actor.id,
-      actor_name: actor.full_name,
-      actor_role: actor.role,
-      action: "ایجاد کاربر جدید",
-      entity_type: "profile",
-      entity_id: profile.id,
-      details: { email, role },
+    const { data: profile, error: profileError } = await admin.rpc("create_managed_profile", {
+      p_actor_id: actor.id,
+      p_auth_user_id: invited.user.id,
+      p_full_name: fullName,
+      p_email: email,
+      p_role: role,
+      p_department_id: departmentId,
     });
 
-    return json({ profile, invitation_sent: true }, 201);
+    if (profileError || !profile) {
+      const { error: cleanupError } = await admin.auth.admin.deleteUser(invited.user.id);
+      return json({
+        error: profileError?.message || "Profile creation failed.",
+        auth_user_cleanup: cleanupError ? "failed; manual cleanup is required" : "completed",
+      }, 500);
+    }
+
+    return json({ profile: publicProfile(profile as Record<string, unknown>), invitation_sent: true }, 201);
   }
 
   if (action === "update") {
@@ -155,52 +151,33 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Target profile was not found or is not linked to Auth." }, 404);
     }
 
-    if (target.role === "super_admin" && target.status === "active" &&
-        (role !== "super_admin" || status !== "active")) {
-      const { count, error } = await admin
-        .from("profiles")
-        .select("id", { count: "exact", head: true })
-        .eq("organization_id", actor.organization_id)
-        .eq("role", "super_admin")
-        .eq("status", "active");
-      if (error || (count ?? 0) <= 1) {
-        return json({ error: "The last active Super Admin cannot be demoted or deactivated." }, 409);
-      }
-    }
-
-    const { data: updated, error: updateError } = await admin
-      .from("profiles")
-      .update({ role, status, updated_at: new Date().toISOString() })
-      .eq("id", target.id)
-      .eq("organization_id", actor.organization_id)
-      .select("id, organization_id, full_name, email, role, department_id, status, created_at, updated_at")
-      .single();
-    if (updateError || !updated) return json({ error: updateError?.message || "Profile update failed." }, 500);
-
+    // Auth ban/unban is an external Auth API operation, so it cannot share the
+    // PostgreSQL transaction. Apply it first and compensate if the atomic profile
+    // mutation/audit RPC rejects the change.
     const { error: authUpdateError } = await admin.auth.admin.updateUserById(target.auth_user_id, {
       ban_duration: status === "active" ? "none" : "876000h",
     });
     if (authUpdateError) {
-      await admin.from("profiles").update({
-        role: target.role,
-        status: target.status,
-        updated_at: new Date().toISOString(),
-      }).eq("id", target.id);
-      return json({ error: "Auth status update failed; profile changes were rolled back: " + authUpdateError.message }, 500);
+      return json({ error: "Auth status update failed; profile data was not changed: " + authUpdateError.message }, 500);
     }
 
-    await admin.from("audit_events").insert({
-      organization_id: actor.organization_id,
-      actor_id: actor.id,
-      actor_name: actor.full_name,
-      actor_role: actor.role,
-      action: "تغییر نقش/وضعیت کاربر",
-      entity_type: "profile",
-      entity_id: target.id,
-      details: { from_role: target.role, to_role: role, from_status: target.status, to_status: status },
+    const { data: updated, error: updateError } = await admin.rpc("update_managed_profile", {
+      p_actor_id: actor.id,
+      p_target_id: target.id,
+      p_role: role,
+      p_status: status,
     });
+    if (updateError || !updated) {
+      const { error: compensationError } = await admin.auth.admin.updateUserById(target.auth_user_id, {
+        ban_duration: target.status === "active" ? "none" : "876000h",
+      });
+      return json({
+        error: updateError?.message || "Profile update failed.",
+        auth_compensation: compensationError ? "failed; Auth status requires manual reconciliation" : "completed",
+      }, 500);
+    }
 
-    return json({ profile: updated }, 200);
+    return json({ profile: publicProfile(updated as Record<string, unknown>) }, 200);
   }
 
   return json({ error: "Unsupported action." }, 400);
