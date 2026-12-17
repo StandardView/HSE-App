@@ -117,7 +117,7 @@ BEGIN
     update_action := CASE fk.confupdtype
       WHEN 'a' THEN 'NO ACTION' WHEN 'r' THEN 'RESTRICT'
       WHEN 'c' THEN 'CASCADE' WHEN 'n' THEN format('SET NULL (%I)', fk.child_column)
-      WHEN 'd' THEN 'SET DEFAULT' ELSE 'NO ACTION' END;
+      WHEN 'd' THEN format('SET DEFAULT (%I)', fk.child_column) ELSE 'NO ACTION' END;
     deferrability := CASE
       WHEN fk.condeferrable AND fk.condeferred THEN ' DEFERRABLE INITIALLY DEFERRED'
       WHEN fk.condeferrable THEN ' DEFERRABLE INITIALLY IMMEDIATE'
