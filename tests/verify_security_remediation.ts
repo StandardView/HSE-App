@@ -15,6 +15,7 @@ const docs = read('../docs/SUPABASE_SETUP.md');
 assert.match(tenant, /FOREIGN KEY \(%I, organization_id\)/);
 assert.match(tenant, /incident_sensitive_notes/);
 assert.match(tenant, /CREATE POLICY incident_sensitive_notes_select/);
+assert.match(tenant, /REVOKE ALL ON public\.incident_sensitive_notes FROM PUBLIC, anon, authenticated/);
 assert.match(tenant, /DROP COLUMN IF EXISTS sensitive_notes_restricted/);
 assert.match(tenant, /create_incident_with_sensitive_notes/);
 assert.match(tenant, /update_incident_with_sensitive_notes/);
