@@ -125,6 +125,13 @@ export async function loadCloudOperationalData(
       : Promise.resolve([]),
   ]);
 
+  const sensitiveNotesRows = ['super_admin', 'hse_manager', 'hse_officer'].includes(role)
+    ? await fetchAllRows(() => sb.from('incident_sensitive_notes').select('incident_id,medical_notes').eq('organization_id', organizationId))
+    : [];
+  const medicalNotesByIncident = new Map<string, string>(
+    (sensitiveNotesRows as any[]).map((row) => [row.incident_id, row.medical_notes || ''])
+  );
+
   const itemsByTemplate = new Map<string, any[]>();
   for (const item of itemsRows as any[]) {
     const current = itemsByTemplate.get(item.template_id) || [];
@@ -225,7 +232,7 @@ export async function loadCloudOperationalData(
     location_id: row.location_id, department_id: row.department_id,
     title: row.title, description: row.description, immediate_action: row.immediate_action,
     investigation_findings: row.investigation_findings || '', root_cause: row.root_cause || '',
-    sensitive_notes_restricted: row.sensitive_notes_restricted || '',
+    sensitive_notes_restricted: medicalNotesByIncident.get(row.id) || '',
     is_confidential: row.is_confidential, status: row.status,
     reported_by: row.reported_by || '', created_at: row.created_at, updated_at: row.updated_at,
   }));
