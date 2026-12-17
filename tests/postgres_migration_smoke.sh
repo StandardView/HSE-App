@@ -69,7 +69,55 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'AAR review history trigger is missing';
   END IF;
-END $$;
+  IF NOT has_table_privilege('authenticated', 'public.incident_sensitive_notes', 'SELECT')
+     OR has_table_privilege('anon', 'public.incident_sensitive_notes', 'SELECT') THEN
+    RAISE EXCEPTION 'Sensitive-note table grants are not least-privilege';
+  END IF;
+  IF has_function_privilege('authenticated', 'public.create_managed_profile(uuid,uuid,text,text,text,uuid)', 'EXECUTE')
+     OR NOT has_function_privilege('service_role', 'public.create_managed_profile(uuid,uuid,text,text,text,uuid)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Managed-profile RPC grants are not service-role-only';
+  END IF;
+END $;
+
+BEGIN;
+DO $
+DECLARE
+  org_a uuid;
+  org_b uuid;
+  dept_a uuid;
+  dept_b uuid;
+  cross_tenant_blocked boolean := false;
+BEGIN
+  INSERT INTO public.organizations (slug, name) VALUES ('tenant-a-smoke', 'Tenant A') RETURNING id INTO org_a;
+  INSERT INTO public.organizations (slug, name) VALUES ('tenant-b-smoke', 'Tenant B') RETURNING id INTO org_b;
+  INSERT INTO public.departments (organization_id, code, name) VALUES (org_a, 'A-HR', 'A Department') RETURNING id INTO dept_a;
+  INSERT INTO public.departments (organization_id, code, name) VALUES (org_b, 'B-HR', 'B Department') RETURNING id INTO dept_b;
+
+  BEGIN
+    INSERT INTO public.profiles (organization_id, full_name, email, role, department_id)
+    VALUES (org_b, 'Cross Tenant Probe', 'cross-tenant-probe@example.invalid', 'employee', dept_a);
+  EXCEPTION WHEN foreign_key_violation THEN
+    cross_tenant_blocked := true;
+  END;
+  IF NOT cross_tenant_blocked THEN
+    RAISE EXCEPTION 'Composite tenant FK accepted a cross-organization profile department reference';
+  END IF;
+
+  INSERT INTO public.profiles (organization_id, full_name, email, role, department_id)
+  VALUES (org_b, 'Same Tenant Probe', 'same-tenant-probe@example.invalid', 'employee', dept_b);
+
+  BEGIN
+    INSERT INTO public.emergency_drills
+      (organization_id, code, title, drill_type, planned_at, status,
+       participants_count, accounted_count, unaccounted_count)
+    VALUES (org_a, 'DR-SMOKE', 'Headcount Probe', 'fire', now(),
+            'completed', 2, 1, 0);
+    RAISE EXCEPTION 'Completed drill accepted inconsistent headcount';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+END $;
+ROLLBACK;
 SQL
 
 echo "PostgreSQL 17 migration smoke test passed."
