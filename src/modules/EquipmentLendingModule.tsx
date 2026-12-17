@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, ArrowDownToLine, ArrowLeftRight, ClipboardList, Package, Plus, Printer, RefreshCw, Search, ShieldCheck, Trash2 } from 'lucide-react';
+import { AlertCircle, ArrowLeftRight, ClipboardList, Package, Plus, Printer, RefreshCw, Search, ShieldCheck, Trash2 } from 'lucide-react';
 import { useHse } from '../context/HseContext';
 import { getSupabaseClient } from '../services/supabaseClient';
 import { formatJalaliLong, toPersianDigits } from '../utils/jalali';
