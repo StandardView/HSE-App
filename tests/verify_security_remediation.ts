@@ -18,6 +18,8 @@ assert.match(tenant, /CREATE POLICY incident_sensitive_notes_select/);
 assert.match(tenant, /DROP COLUMN IF EXISTS sensitive_notes_restricted/);
 assert.match(tenant, /create_incident_with_sensitive_notes/);
 assert.match(tenant, /update_incident_with_sensitive_notes/);
+assert.match(tenant, /AS \\$\\$/);
+assert.match(tenant, /GRANT EXECUTE ON FUNCTION public\\.create_incident_with_sensitive_notes\\(uuid,text,text,timestamptz/);
 assert.match(cloud, /from\('incident_sensitive_notes'\)/);
 assert.match(cloud, /\['super_admin', 'hse_manager', 'hse_officer'\]/);
 assert.match(context, /rpc\('create_incident_with_sensitive_notes'/);
