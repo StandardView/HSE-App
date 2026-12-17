@@ -22,16 +22,22 @@ DECLARE
   v_profile public.profiles%ROWTYPE;
 BEGIN
   SELECT * INTO v_actor FROM public.profiles
-  WHERE id = p_actor_id AND status = 'active' AND role = 'super_admin'
-  FOR UPDATE;
+  WHERE id = p_actor_id AND status = 'active' AND role = 'super_admin';
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Active Super Admin actor required.' USING ERRCODE = '42501';
   END IF;
 
-  -- Serialize all user-management operations for this organization.
+  -- Lock ordering is organization first, then profile, for every user-management RPC.
   PERFORM 1 FROM public.organizations
   WHERE id = v_actor.organization_id
   FOR UPDATE;
+  SELECT * INTO v_actor FROM public.profiles
+  WHERE id = p_actor_id AND organization_id = v_actor.organization_id
+    AND status = 'active' AND role = 'super_admin'
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Active Super Admin actor required.' USING ERRCODE = '42501';
+  END IF;
 
   IF p_auth_user_id IS NULL
      OR NULLIF(btrim(p_full_name), '') IS NULL
@@ -102,6 +108,13 @@ BEGIN
   PERFORM 1 FROM public.organizations
   WHERE id = v_actor.organization_id
   FOR UPDATE;
+  SELECT * INTO v_actor FROM public.profiles
+  WHERE id = p_actor_id AND organization_id = v_actor.organization_id
+    AND status = 'active' AND role = 'super_admin'
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Active Super Admin actor required.' USING ERRCODE = '42501';
+  END IF;
 
   SELECT * INTO v_target FROM public.profiles
   WHERE id = p_target_id AND organization_id = v_actor.organization_id
