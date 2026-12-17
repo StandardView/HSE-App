@@ -77,6 +77,10 @@ BEGIN
      OR NOT has_function_privilege('service_role', 'public.create_managed_profile(uuid,uuid,text,text,text,uuid)', 'EXECUTE') THEN
     RAISE EXCEPTION 'Managed-profile RPC grants are not service-role-only';
   END IF;
+  IF has_table_privilege('authenticated', 'public.emergency_drill_aar_reviews', 'INSERT')
+     OR has_table_privilege('service_role', 'public.emergency_drill_aar_reviews', 'INSERT') THEN
+    RAISE EXCEPTION 'AAR review history must be append-only through its trigger';
+  END IF;
 END $$;
 
 BEGIN;
