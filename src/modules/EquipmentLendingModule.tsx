@@ -163,7 +163,7 @@ export const EquipmentLendingModule: React.FC = () => {
       const recipient={recipient_type:recipientType,full_name:recipientName.trim(),national_id:cleanId,mobile:cleanMobile,department_name:department,contractor_company:recipientType==='contractor'?company:'',work_location:workLocation};
       const itemsPayload=items.map(x=>({equipment_id:x.equipment_id,quantity:Number(digits(x.quantity)),condition:x.condition}));
       if(environment==='demo'){
-        const loan:Loan={id:crypto.randomUUID(),...recipient,expected_return_at:expectedReturn?new Date(expectedReturn).toISOString():null,issued_at:new Date().toISOString(),status:'open',issue_signature:issueSignature,issue_notes:issueNotes,issued_by_name:currentUser!.full_name,items:itemsPayload.map(x=>({id:crypto.randomUUID(),...x,returned_quantity:0,condition_at_issue:x.condition,condition_at_return:'',return_notes:'',equipment:equipment.find(e=>e.id===x.equipment_id)}))};
+        const loan:Loan={id:crypto.randomUUID(),...recipient,recipient_full_name:recipient.full_name,recipient_national_id:recipient.national_id,recipient_mobile:recipient.mobile,expected_return_at:expectedReturn?new Date(expectedReturn).toISOString():null,issued_at:new Date().toISOString(),status:'open',issue_signature:issueSignature,issue_notes:issueNotes,issued_by_name:currentUser!.full_name,items:itemsPayload.map(x=>({id:crypto.randomUUID(),...x,returned_quantity:0,condition_at_issue:x.condition,condition_at_return:'',return_notes:'',equipment:equipment.find(e=>e.id===x.equipment_id)}))};
         persistDemo(equipment,[loan,...loans]);setReceipt(loan);
       }else{
         const sb=getSupabaseClient();if(!sb)throw new Error('اتصال Supabase در دسترس نیست.');
