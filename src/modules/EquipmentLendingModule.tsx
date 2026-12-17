@@ -239,14 +239,14 @@ export const EquipmentLendingModule: React.FC = () => {
       printWindow.onload = runPrint;
       printWindow.onafterprint = () => printWindow.close();
       printWindow.document.open();
-      printWindow.document.write(\`<!doctype html>
+      printWindow.document.write(`<!doctype html>
 <html lang="fa" dir="rtl">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <base href="\${document.baseURI}" />
+  <base href="${document.baseURI}" />
   <title>پرونده تحویل و عودت تجهیزات HSE</title>
-  \${styles}
+  ${styles}
   <style>
     @page { size: A4; margin: 12mm; }
     html, body { background: #fff !important; color: #111 !important; direction: rtl; }
@@ -260,9 +260,9 @@ export const EquipmentLendingModule: React.FC = () => {
   </style>
 </head>
 <body>
-  <div id="hse-loan-print">\${printContent.innerHTML}</div>
+  <div id="hse-loan-print">${printContent.innerHTML}</div>
 </body>
-</html>\`);
+</html>`);
       printWindow.document.close();
       // The load event normally fires after styles and embedded signature images
       // are ready. Keep a fallback for browsers that do not dispatch it for
