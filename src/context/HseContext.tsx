@@ -440,6 +440,10 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
 
       try {
+        if (['super_admin', 'hse_manager', 'hse_officer'].includes(profile.role)) {
+          const { error: expiryError } = await sb.rpc('expire_due_permits');
+          if (expiryError) throw new Error(`به‌روزرسانی وضعیت مجوزهای منقضی‌شده ناموفق بود: ${expiryError.message}`);
+        }
         const [orgResult, deptResult, locationResult, usersResult, assetsResult, assetInspectionsResult, permitsResult, operational] =
           await Promise.all([
             sb.from('organizations').select('*').eq('id', profile.organization_id).single(),
