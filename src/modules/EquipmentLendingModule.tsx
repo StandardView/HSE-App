@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { AlertCircle, ArrowLeftRight, ClipboardList, Eye, Package, Plus, Printer, RefreshCw, Search, ShieldCheck, Trash2, X } from 'lucide-react';
 import { JalaliDateTimePicker } from '../components/ui/JalaliDateTimePicker';
 import { useHse } from '../context/HseContext';
@@ -89,7 +90,6 @@ export const EquipmentLendingModule: React.FC = () => {
   const [returnerName,setReturnerName] = useState('');
   const [returnNotes,setReturnNotes] = useState('');
   const [receipt,setReceipt] = useState<Loan|null>(null);
-  const [printPending,setPrintPending] = useState(false);
   const [detailLoan,setDetailLoan] = useState<Loan|null>(null);
 
   const isHse = ['super_admin','hse_manager','hse_officer'].includes(currentUser?.role || '');
@@ -136,14 +136,6 @@ export const EquipmentLendingModule: React.FC = () => {
     finally { setLoading(false); }
   },[currentUser,environment]);
   useEffect(()=>{void loadData();},[loadData]);
-  useEffect(()=>{
-    if(!printPending || !receipt) return;
-    const frame = window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
-      window.print();
-      setPrintPending(false);
-    }));
-    return () => window.cancelAnimationFrame(frame);
-  },[printPending,receipt]);
 
   const persistDemo = (nextEquipment:Equipment[],nextLoans:Loan[]) => {
     setEquipment(nextEquipment); setLoans(nextLoans);
@@ -222,7 +214,65 @@ export const EquipmentLendingModule: React.FC = () => {
     }catch(e:any){showToast('error',e.message||'ثبت عودت ناموفق بود.');}finally{setSaving(false);}
   };
 
-  const printReceipt = (loan:Loan) => {setReceipt(loan);setPrintPending(true);};
+  const printReceipt = (loan:Loan) => {
+    // Open the print context synchronously from the user's click. This avoids
+    // browsers suppressing window.print() when it is deferred through effects/RAF
+    // inside an embedded app preview.
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) {
+      showToast('error','مرورگر پنجره چاپ را مسدود کرده است. اجازه بازشدن Pop-up برای این سایت را فعال کنید و دوباره تلاش کنید.');
+      return;
+    }
+    try {
+      flushSync(() => setReceipt(loan));
+      const printContent = document.getElementById('hse-loan-print');
+      if (!printContent) throw new Error('محتوای رسید برای چاپ آماده نشد.');
+      const styles = Array.from(document.querySelectorAll('style,link[rel="stylesheet"]'))
+        .map(node => (node as HTMLElement).outerHTML).join('\n');
+      let didPrint = false;
+      const runPrint = () => {
+        if (didPrint) return;
+        didPrint = true;
+        printWindow.focus();
+        printWindow.print();
+      };
+      printWindow.onload = runPrint;
+      printWindow.onafterprint = () => printWindow.close();
+      printWindow.document.open();
+      printWindow.document.write(`<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <base href="${document.baseURI}" />
+  <title>پرونده تحویل و عودت تجهیزات HSE</title>
+  ${styles}
+  <style>
+    @page { size: A4; margin: 12mm; }
+    html, body { background: #fff !important; color: #111 !important; direction: rtl; }
+    body { margin: 0; padding: 0; }
+    body * { visibility: visible !important; }
+    #hse-loan-print { display: block !important; position: static !important; inset: auto !important; width: 100% !important; padding: 0 !important; color: #111 !important; background: #fff !important; }
+    img { max-width: 100%; }
+    table { border-collapse: collapse; }
+    tr, .break-inside-avoid { break-inside: avoid; page-break-inside: avoid; }
+    @media screen { body { padding: 16px; } }
+  </style>
+</head>
+<body>
+  <div id="hse-loan-print">${printContent.innerHTML}</div>
+</body>
+</html>`);
+      printWindow.document.close();
+      // The load event normally fires after styles and embedded signature images
+      // are ready. Keep a fallback for browsers that do not dispatch it for
+      // document.write() navigations.
+      window.setTimeout(runPrint, 800);
+    } catch (error:any) {
+      printWindow.close();
+      showToast('error',error?.message || 'آماده‌سازی نسخه چاپی ناموفق بود.');
+    }
+  };
   const statusLabel=(s:string)=>s==='returned'?'عودت کامل':s==='partially_returned'?'عودت بخشی':'نزد دریافت‌کننده';
   const dateLabel=(v:string|null)=>v?formatJalaliLong(new Date(v)):'—';
 
