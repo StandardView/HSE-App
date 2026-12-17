@@ -13,7 +13,6 @@ type Loan = {
   issued_by_name: string; items: LoanItem[];
 };
 type ReturnLine = { loan_item_id: string; quantity: number; condition: string; notes: string };
-const DEMO_KEY = 'hse_equipment_lending_demo_v1';
 const CONDITION_OPTIONS = ['سالم','نیازمند بررسی','معیوب / خارج از سرویس'];
 const digits = (value: string) => value.replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
 
@@ -100,16 +99,14 @@ export const EquipmentLendingModule: React.FC = () => {
     setLoading(true); setError('');
     try {
       if (environment === 'demo') {
-        let saved: any = null;
-        try { saved = JSON.parse(localStorage.getItem(DEMO_KEY) || 'null'); } catch { saved = null; }
-        setEquipment(saved?.equipment || [
+        setEquipment([
           {id:'demo-eq-1',name:'کلاه ایمنی',total_quantity:18,defective_quantity:0,is_consumable:false,notes:''},
           {id:'demo-eq-2',name:'عینک ایمنی',total_quantity:24,defective_quantity:1,is_consumable:false,notes:''},
           {id:'demo-eq-3',name:'دستکش ایمنی',total_quantity:30,defective_quantity:0,is_consumable:true,notes:'نمونه نمایشی؛ مصرفی'},
           {id:'demo-eq-4',name:'هارنس کار در ارتفاع',total_quantity:6,defective_quantity:0,is_consumable:false,notes:''},
           {id:'demo-eq-5',name:'شیلد محافظ صورت',total_quantity:8,defective_quantity:0,is_consumable:false,notes:''},
         ]);
-        setLoans(saved?.loans || []);
+        setLoans([]);
       } else {
         const sb = getSupabaseClient(); if (!sb) throw new Error('اتصال Supabase پیکربندی نشده است.');
         const orgId = currentUser.organization_id;
@@ -130,7 +127,6 @@ export const EquipmentLendingModule: React.FC = () => {
 
   const persistDemo = (nextEquipment:Equipment[],nextLoans:Loan[]) => {
     setEquipment(nextEquipment); setLoans(nextLoans);
-    localStorage.setItem(DEMO_KEY,JSON.stringify({equipment:nextEquipment,loans:nextLoans}));
   };
   const resetEquipmentForm = () => {setEquipmentName('');setEquipmentTotal('1');setEquipmentDefective('0');setEquipmentConsumable(false);setEquipmentNotes('');setEditingEquipment(null);setShowEquipmentForm(false);};
   const saveEquipment = async () => {
