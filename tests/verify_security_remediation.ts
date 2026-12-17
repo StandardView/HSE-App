@@ -27,6 +27,8 @@ assert.match(context, /rpc\('update_incident_with_sensitive_notes'/);
 
 assert.match(drills, /emergency_drill_completed_headcount_valid/);
 assert.match(drills, /NEW\.end_time <= now\(\)/);
+assert.match(drills, /CREATE OR REPLACE FUNCTION public\.expire_due_permits/);
+assert.match(context, /rpc\('expire_due_permits'/);
 assert.match(drills, /CREATE OR REPLACE FUNCTION public\.start_emergency_drill/);
 assert.match(drills, /CREATE OR REPLACE FUNCTION public\.complete_emergency_drill/);
 assert.match(drills, /CREATE OR REPLACE FUNCTION public\.record_emergency_drill_observation/);
