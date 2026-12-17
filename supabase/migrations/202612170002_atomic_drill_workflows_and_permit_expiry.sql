@@ -286,6 +286,15 @@ BEGIN
   SELECT * INTO v_observation FROM public.emergency_drill_observations
   WHERE organization_id = v_profile.organization_id AND client_op_id = p_client_op_id;
   IF FOUND THEN
+    IF v_observation.drill_id IS DISTINCT FROM p_drill_id
+       OR v_observation.description IS DISTINCT FROM btrim(p_description)
+       OR v_observation.severity IS DISTINCT FROM p_severity
+       OR v_observation.immediate_action IS DISTINCT FROM COALESCE(p_immediate_action,'')
+       OR v_observation.assigned_to IS DISTINCT FROM p_assigned_to
+       OR v_observation.due_date IS DISTINCT FROM p_due_date THEN
+      RAISE EXCEPTION 'Idempotency key was already used with a different observation payload.'
+        USING ERRCODE = '22023';
+    END IF;
     RETURN v_observation;
   END IF;
 
@@ -303,6 +312,16 @@ BEGIN
   IF NOT FOUND THEN
     SELECT * INTO v_observation FROM public.emergency_drill_observations
     WHERE organization_id = v_profile.organization_id AND client_op_id = p_client_op_id;
+    IF NOT FOUND
+       OR v_observation.drill_id IS DISTINCT FROM p_drill_id
+       OR v_observation.description IS DISTINCT FROM btrim(p_description)
+       OR v_observation.severity IS DISTINCT FROM p_severity
+       OR v_observation.immediate_action IS DISTINCT FROM COALESCE(p_immediate_action,'')
+       OR v_observation.assigned_to IS DISTINCT FROM p_assigned_to
+       OR v_observation.due_date IS DISTINCT FROM p_due_date THEN
+      RAISE EXCEPTION 'Idempotency key conflict: existing observation payload differs.'
+        USING ERRCODE = '22023';
+    END IF;
     RETURN v_observation;
   END IF;
 
