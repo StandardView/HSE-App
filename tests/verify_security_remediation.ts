@@ -13,11 +13,11 @@ const context = read('../src/context/HseContext.tsx');
 const exports = read('../src/utils/exportUtils.ts');
 const docs = read('../docs/SUPABASE_SETUP.md');
 
-assert.match(aarHistory, /CREATE OR REPLACE FUNCTION public\\.record_emergency_drill_aar_review/);
+assert.match(aarHistory, /CREATE OR REPLACE FUNCTION public\.record_emergency_drill_aar_review/);
 assert.match(aarHistory, /SECURITY DEFINER/);
-assert.match(aarHistory, /REVOKE ALL ON FUNCTION public\\.record_emergency_drill_aar_review\\(\\) FROM PUBLIC, anon, authenticated/);
+assert.match(aarHistory, /REVOKE ALL ON FUNCTION public\.record_emergency_drill_aar_review\(\) FROM PUBLIC, anon, authenticated/);
 assert.match(aarHistory, /CREATE TRIGGER emergency_drill_aar_review_history/);
-assert.match(tenant, /FOREIGN KEY \\(%I, organization_id\\)/);
+assert.match(tenant, /FOREIGN KEY \(%I, organization_id\)/);
 assert.match(tenant, /incident_sensitive_notes/);
 assert.match(tenant, /CREATE POLICY incident_sensitive_notes_select/);
 assert.match(tenant, /REVOKE ALL ON public\.incident_sensitive_notes FROM PUBLIC, anon, authenticated/);
