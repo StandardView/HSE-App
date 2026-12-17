@@ -221,6 +221,7 @@ ALTER TABLE public.incidents DROP COLUMN IF EXISTS sensitive_notes_restricted;
 
 -- Incident writes keep the incident row, restricted notes and audit event in one transaction.
 CREATE OR REPLACE FUNCTION public.create_incident_with_sensitive_notes(
+  p_incident_id uuid,
   p_code text,
   p_incident_type text,
   p_occurred_at timestamptz,
@@ -269,11 +270,11 @@ BEGIN
   END IF;
 
   INSERT INTO public.incidents
-    (organization_id, code, incident_type, occurred_at, location_id, department_id,
+    (id, organization_id, code, incident_type, occurred_at, location_id, department_id,
      title, description, immediate_action, investigation_findings, root_cause,
      is_confidential, status, reported_by, created_by, updated_by)
   VALUES
-    (v_profile.organization_id, btrim(p_code), p_incident_type, p_occurred_at,
+    (p_incident_id, v_profile.organization_id, btrim(p_code), p_incident_type, p_occurred_at,
      p_location_id, p_department_id, btrim(p_title), btrim(p_description),
      btrim(p_immediate_action), NULLIF(btrim(COALESCE(p_investigation_findings,'')),''),
      NULLIF(btrim(COALESCE(p_root_cause,'')),''),
@@ -364,7 +365,7 @@ BEGIN
 END;
 $;
 
-REVOKE ALL ON FUNCTION public.create_incident_with_sensitive_notes(text,text,timestamptz,uuid,uuid,text,text,text,text,text,boolean,text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.create_incident_with_sensitive_notes(uuid,text,text,timestamptz,uuid,uuid,text,text,text,text,text,boolean,text) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.update_incident_with_sensitive_notes(uuid,text,text,text,text,text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.create_incident_with_sensitive_notes(text,text,timestamptz,uuid,uuid,text,text,text,text,text,boolean,text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.update_incident_with_sensitive_notes(uuid,text,text,text,text,text) TO authenticated;
