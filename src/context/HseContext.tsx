@@ -1679,6 +1679,7 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const sb = getSupabaseClient();
       if (!sb) throw new Error('اتصال Supabase در دسترس نیست.');
       const { data: savedIncident, error } = await sb.rpc('create_incident_with_sensitive_notes', {
+        p_incident_id: id,
         p_code: code,
         p_incident_type: inc.incident_type,
         p_occurred_at: inc.occurred_at,
