@@ -52,14 +52,16 @@ After applying `schema.sql` and `rls.sql`, apply the migration file `supabase/mi
 9. `202612160007_emergency_drill_recurrence_aar_approval.sql`
 10. `202612160008_emergency_drills_advanced_workflows.sql`
 11. `202612160009_emergency_drills_storage_security.sql`
-12. `202612170001_tenant_and_incident_privacy_hardening.sql`
-13. `202612170002_atomic_drill_workflows_and_permit_expiry.sql`
-14. `202612170003_atomic_user_management.sql`
+12. `202612170000_emergency_drill_aar_review_history.sql`
+13. `202612170001_tenant_and_incident_privacy_hardening.sql`
+14. `202612170002_atomic_drill_workflows_and_permit_expiry.sql`
+15. `202612170003_atomic_user_management.sql`
 
 **ملاحظات پیش از اجرا**
+- Migration شماره 12 تاریخچه تغییر وضعیت AAR را در فایل‌های مخزن ثبت می‌کند. در پروژه‌ای که این Trigger قبلاً ایجاد شده باشد، اجرای مجدد آن جایگزین امن و idempotent است.
 - ابتدا از دیتابیس و فایل‌های Storage نسخه پشتیبان مستقل تهیه کنید.
-- Migration شماره 12 در صورت وجود ارجاع بین‌سازمانی ناسازگار، عمداً متوقف می‌شود. قبل از اجرای مجدد باید رکوردهای ناسازگار بررسی و اصلاح شوند؛ خطا را با حذف constraint یا غیرفعال‌کردن موقت RLS دور نزنید.
-- پس از اجرای Migration شماره 14، نسخه جدید Edge Function با مسیر RPCهای مدیریت کاربر نیز باید Deploy شود.
+- Migration شماره 13 در صورت وجود ارجاع بین‌سازمانی ناسازگار، عمداً متوقف می‌شود. قبل از اجرای مجدد باید رکوردهای ناسازگار بررسی و اصلاح شوند؛ خطا را با حذف constraint یا غیرفعال‌کردن موقت RLS دور نزنید.
+- پس از اجرای Migration شماره 15، نسخه جدید Edge Function با مسیر RPCهای مدیریت کاربر نیز باید Deploy شود.
 - عملیات Auth مانند دعوت، Ban و Unban در سرویس Supabase Auth خارج از تراکنش PostgreSQL انجام می‌شوند. تغییر پروفایل و ثبت Audit در دیتابیس اتمیک است؛ اگر جبران وضعیت Auth بعد از خطای RPC نیز شکست بخورد، پاسخ تابع صریحاً نیاز به تطبیق دستی را اعلام می‌کند.
 - اجرای موفق SQL به‌تنهایی اثبات‌کننده امنیت Production نیست. ابتدا روی پروژه Staging، RLS، سیاست‌های Storage، سناریوهای هم‌زمانی و مسیرهای بازیابی را با حساب‌های هر نقش آزمایش کنید.
 
