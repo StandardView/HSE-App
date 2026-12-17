@@ -661,7 +661,7 @@ export const IncidentsModule: React.FC = () => {
               />
               <span>دارای اطلاعات محرمانه پزشکی/شخصی (در حالت آفلاین ذخیره نمی‌شود)</span>
             </label>
-            {iConf && (
+            {iConf && canSeeSensitive && (
               <input
                 type="text"
                 value={iSens}
@@ -669,6 +669,9 @@ export const IncidentsModule: React.FC = () => {
                 placeholder="یادداشت محرمانه محدود به تیم HSE..."
                 className={UI_INPUT_CLASS}
               />
+            )}
+            {iConf && !canSeeSensitive && (
+              <p className="text-xs text-slate-500">یادداشت‌های پزشکی و اطلاعات حساس فقط توسط اعضای مجاز تیم HSE ثبت می‌شوند.</p>
             )}
           </div>
 
