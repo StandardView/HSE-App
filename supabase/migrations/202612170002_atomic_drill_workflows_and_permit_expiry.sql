@@ -115,17 +115,28 @@ CREATE UNIQUE INDEX IF NOT EXISTS emergency_drill_observations_org_client_op_uid
   ON public.emergency_drill_observations (organization_id, client_op_id)
   WHERE client_op_id IS NOT NULL;
 
--- F-05: client-authored event/evaluation rows must not be able to spoof actor identity.
+-- F-05: bind user-attributed drill records to the authenticated profile while
+-- preserving the assigned Controller/Evaluator workflows from migration 009.
 DROP POLICY IF EXISTS emergency_drill_events_insert ON public.emergency_drill_events;
 CREATE POLICY emergency_drill_events_insert
 ON public.emergency_drill_events FOR INSERT TO authenticated
 WITH CHECK (
   organization_id = public.current_org_id()
-  AND public.is_hse_staff()
   AND recorded_by = (public.current_profile()).id
   AND EXISTS (
     SELECT 1 FROM public.emergency_drills d
-    WHERE d.id = drill_id AND d.organization_id = public.current_org_id()
+    WHERE d.id = emergency_drill_events.drill_id
+      AND d.organization_id = public.current_org_id()
+  )
+  AND (
+    public.is_hse_staff()
+    OR EXISTS (
+      SELECT 1 FROM public.emergency_drill_role_assignments a
+      WHERE a.organization_id = public.current_org_id()
+        AND a.drill_id = emergency_drill_events.drill_id
+        AND a.profile_id = (public.current_profile()).id
+        AND a.assignment_role IN ('controller','evaluator')
+    )
   )
 );
 
@@ -143,7 +154,8 @@ WITH CHECK (
   AND recorded_by = (public.current_profile()).id
   AND EXISTS (
     SELECT 1 FROM public.emergency_drills d
-    WHERE d.id = drill_id AND d.organization_id = public.current_org_id()
+    WHERE d.id = emergency_drill_events.drill_id
+      AND d.organization_id = public.current_org_id()
   )
 );
 
@@ -152,11 +164,21 @@ CREATE POLICY emergency_drill_evaluations_insert
 ON public.emergency_drill_evaluations FOR INSERT TO authenticated
 WITH CHECK (
   organization_id = public.current_org_id()
-  AND public.is_hse_staff()
   AND evaluated_by = (public.current_profile()).id
   AND EXISTS (
     SELECT 1 FROM public.emergency_drills d
-    WHERE d.id = drill_id AND d.organization_id = public.current_org_id()
+    WHERE d.id = emergency_drill_evaluations.drill_id
+      AND d.organization_id = public.current_org_id()
+  )
+  AND (
+    public.is_hse_staff()
+    OR EXISTS (
+      SELECT 1 FROM public.emergency_drill_role_assignments a
+      WHERE a.organization_id = public.current_org_id()
+        AND a.drill_id = emergency_drill_evaluations.drill_id
+        AND a.profile_id = (public.current_profile()).id
+        AND a.assignment_role = 'evaluator'
+    )
   )
 );
 
@@ -165,15 +187,126 @@ CREATE POLICY emergency_drill_evaluations_update
 ON public.emergency_drill_evaluations FOR UPDATE TO authenticated
 USING (
   organization_id = public.current_org_id()
+  AND (
+    public.is_hse_staff()
+    OR EXISTS (
+      SELECT 1 FROM public.emergency_drill_role_assignments a
+      WHERE a.organization_id = public.current_org_id()
+        AND a.drill_id = emergency_drill_evaluations.drill_id
+        AND a.profile_id = (public.current_profile()).id
+        AND a.assignment_role = 'evaluator'
+    )
+  )
+)
+WITH CHECK (
+  organization_id = public.current_org_id()
+  AND evaluated_by = (public.current_profile()).id
+  AND EXISTS (
+    SELECT 1 FROM public.emergency_drills d
+    WHERE d.id = emergency_drill_evaluations.drill_id
+      AND d.organization_id = public.current_org_id()
+  )
+  AND (
+    public.is_hse_staff()
+    OR EXISTS (
+      SELECT 1 FROM public.emergency_drill_role_assignments a
+      WHERE a.organization_id = public.current_org_id()
+        AND a.drill_id = emergency_drill_evaluations.drill_id
+        AND a.profile_id = (public.current_profile()).id
+        AND a.assignment_role = 'evaluator'
+    )
+  )
+);
+
+-- MSEL delivery attribution is derived from the session, not a client-supplied profile ID.
+DROP POLICY IF EXISTS emergency_drill_msel_insert ON public.emergency_drill_msel;
+CREATE POLICY emergency_drill_msel_insert
+ON public.emergency_drill_msel FOR INSERT TO authenticated
+WITH CHECK (
+  organization_id = public.current_org_id()
   AND public.is_hse_staff()
+  AND (delivered_by IS NULL OR delivered_by = (public.current_profile()).id)
+  AND EXISTS (
+    SELECT 1 FROM public.emergency_drills d
+    WHERE d.id = emergency_drill_msel.drill_id
+      AND d.organization_id = public.current_org_id()
+  )
+);
+
+DROP POLICY IF EXISTS emergency_drill_msel_update ON public.emergency_drill_msel;
+CREATE POLICY emergency_drill_msel_update
+ON public.emergency_drill_msel FOR UPDATE TO authenticated
+USING (
+  organization_id = public.current_org_id()
+  AND (
+    public.is_hse_staff()
+    OR EXISTS (
+      SELECT 1 FROM public.emergency_drill_role_assignments a
+      WHERE a.organization_id = public.current_org_id()
+        AND a.drill_id = emergency_drill_msel.drill_id
+        AND a.profile_id = (public.current_profile()).id
+        AND a.assignment_role = 'controller'
+    )
+  )
+)
+WITH CHECK (
+  organization_id = public.current_org_id()
+  AND (delivered_by IS NULL OR delivered_by = (public.current_profile()).id)
+  AND EXISTS (
+    SELECT 1 FROM public.emergency_drills d
+    WHERE d.id = emergency_drill_msel.drill_id
+      AND d.organization_id = public.current_org_id()
+  )
+  AND (
+    public.is_hse_staff()
+    OR EXISTS (
+      SELECT 1 FROM public.emergency_drill_role_assignments a
+      WHERE a.organization_id = public.current_org_id()
+        AND a.drill_id = emergency_drill_msel.drill_id
+        AND a.profile_id = (public.current_profile()).id
+        AND a.assignment_role = 'controller'
+    )
+  )
+);
+
+-- AAR review history is append-only; only its SECURITY DEFINER trigger writes rows.
+DROP POLICY IF EXISTS emergency_drill_aar_reviews_insert ON public.emergency_drill_aar_reviews;
+DROP POLICY IF EXISTS emergency_drill_aar_reviews_update ON public.emergency_drill_aar_reviews;
+DROP POLICY IF EXISTS emergency_drill_aar_reviews_delete ON public.emergency_drill_aar_reviews;
+REVOKE INSERT, UPDATE, DELETE ON public.emergency_drill_aar_reviews FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON public.emergency_drill_aar_reviews TO authenticated;
+
+-- Document upload attribution must match the authenticated uploader.
+DROP POLICY IF EXISTS emergency_drill_documents_insert ON public.emergency_drill_documents;
+CREATE POLICY emergency_drill_documents_insert
+ON public.emergency_drill_documents FOR INSERT TO authenticated
+WITH CHECK (
+  organization_id = public.current_org_id()
+  AND public.is_hse_staff()
+  AND uploaded_by = (public.current_profile()).id
+  AND EXISTS (
+    SELECT 1 FROM public.emergency_drills d
+    WHERE d.id = emergency_drill_documents.drill_id
+      AND d.organization_id = public.current_org_id()
+  )
+);
+
+DROP POLICY IF EXISTS emergency_drill_documents_update ON public.emergency_drill_documents;
+CREATE POLICY emergency_drill_documents_update
+ON public.emergency_drill_documents FOR UPDATE TO authenticated
+USING (
+  organization_id = public.current_org_id()
+  AND public.is_hse_staff()
+  AND uploaded_by = (public.current_profile()).id
 )
 WITH CHECK (
   organization_id = public.current_org_id()
   AND public.is_hse_staff()
-  AND evaluated_by = (public.current_profile()).id
+  AND uploaded_by = (public.current_profile()).id
   AND EXISTS (
     SELECT 1 FROM public.emergency_drills d
-    WHERE d.id = drill_id AND d.organization_id = public.current_org_id()
+    WHERE d.id = emergency_drill_documents.drill_id
+      AND d.organization_id = public.current_org_id()
   )
 );
 
