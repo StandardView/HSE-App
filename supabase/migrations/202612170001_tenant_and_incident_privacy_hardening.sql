@@ -239,7 +239,7 @@ RETURNS public.incidents
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
-AS $
+AS $$
 DECLARE
   v_profile public.profiles%ROWTYPE;
   v_incident public.incidents%ROWTYPE;
@@ -295,7 +295,7 @@ BEGIN
      jsonb_build_object('code', v_incident.code, 'title', v_incident.title));
   RETURN v_incident;
 END;
-$;
+$$;
 
 CREATE OR REPLACE FUNCTION public.update_incident_with_sensitive_notes(
   p_incident_id uuid,
@@ -309,7 +309,7 @@ RETURNS public.incidents
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
-AS $
+AS $$
 DECLARE
   v_profile public.profiles%ROWTYPE;
   v_incident public.incidents%ROWTYPE;
@@ -363,11 +363,11 @@ BEGIN
      jsonb_build_object('code', v_incident.code, 'status', v_incident.status));
   RETURN v_incident;
 END;
-$;
+$$;
 
 REVOKE ALL ON FUNCTION public.create_incident_with_sensitive_notes(uuid,text,text,timestamptz,uuid,uuid,text,text,text,text,text,boolean,text) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.update_incident_with_sensitive_notes(uuid,text,text,text,text,text) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.create_incident_with_sensitive_notes(text,text,timestamptz,uuid,uuid,text,text,text,text,text,boolean,text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.create_incident_with_sensitive_notes(uuid,text,text,timestamptz,uuid,uuid,text,text,text,text,text,boolean,text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.update_incident_with_sensitive_notes(uuid,text,text,text,text,text) TO authenticated;
 
 COMMIT;
