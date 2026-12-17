@@ -64,6 +64,7 @@ After applying `schema.sql` and `rls.sql`, apply the migration file `supabase/mi
 - پس از اجرای Migration شماره 15، نسخه جدید Edge Function با مسیر RPCهای مدیریت کاربر نیز باید Deploy شود.
 - عملیات Auth مانند دعوت، Ban و Unban در سرویس Supabase Auth خارج از تراکنش PostgreSQL انجام می‌شوند. تغییر پروفایل و ثبت Audit در دیتابیس اتمیک است؛ اگر جبران وضعیت Auth بعد از خطای RPC نیز شکست بخورد، پاسخ تابع صریحاً نیاز به تطبیق دستی را اعلام می‌کند.
 - اجرای موفق SQL به‌تنهایی اثبات‌کننده امنیت Production نیست. ابتدا روی پروژه Staging، RLS، سیاست‌های Storage، سناریوهای هم‌زمانی و مسیرهای بازیابی را با حساب‌های هر نقش آزمایش کنید.
+- CI علاوه بر TypeScript و تست‌های برنامه، زنجیره کامل اسکیما، RLS و Migrationها را روی PostgreSQL 17 تمیز اجرا می‌کند؛ این تست جایگزین آزمون RLS و Storage در پروژه Supabase واقعی نیست.
 
 ## ۶. محدودسازی CORS تابع manage-user
 
