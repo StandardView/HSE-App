@@ -273,7 +273,7 @@ WITH CHECK (
 DROP POLICY IF EXISTS emergency_drill_aar_reviews_insert ON public.emergency_drill_aar_reviews;
 DROP POLICY IF EXISTS emergency_drill_aar_reviews_update ON public.emergency_drill_aar_reviews;
 DROP POLICY IF EXISTS emergency_drill_aar_reviews_delete ON public.emergency_drill_aar_reviews;
-REVOKE INSERT, UPDATE, DELETE ON public.emergency_drill_aar_reviews FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON public.emergency_drill_aar_reviews FROM PUBLIC, anon, authenticated, service_role;
 GRANT SELECT ON public.emergency_drill_aar_reviews TO authenticated;
 
 -- Document upload attribution must match the authenticated uploader.
