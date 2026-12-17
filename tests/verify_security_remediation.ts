@@ -42,6 +42,8 @@ assert.match(drills, /ON CONFLICT \(organization_id, client_op_id\)/);
 assert.match(drills, /Idempotency key was already used with a different observation payload/);
 assert.match(drills, /CREATE OR REPLACE FUNCTION public\.create_drill_observation_capa/);
 assert.match(drills, /auth\.uid\(\)/);
+assert.match(drills, /recorded_by = \(public\.current_profile\(\)\)\.id/);
+assert.match(drills, /evaluated_by = \(public\.current_profile\(\)\)\.id/);
 assert.match(workspace, /rpc\('start_emergency_drill'/);
 assert.match(workspace, /rpc\('complete_emergency_drill'/);
 assert.match(workspace, /rpc\('record_emergency_drill_observation'/);
