@@ -93,7 +93,7 @@ export const EquipmentLendingModule: React.FC = () => {
   const [receipt,setReceipt] = useState<Loan|null>(null);
   const [detailLoan,setDetailLoan] = useState<Loan|null>(null);
   const [lastUpdated,setLastUpdated] = useState<Date|null>(null);
-  const [loanAlertFilter,setLoanAlertFilter] = useState<'all'|'overdue'|'partial'|'outstanding'>('all');
+  const [loanAlertFilter,setLoanAlertFilter] = useState<'all'|'overdue'|'partial'|'outstanding'|'open'|'returned'>('all');
   const [inventoryAlertFilter,setInventoryAlertFilter] = useState<'all'|'defective'|'zero'>('all');
 
   const isHse = ['super_admin','hse_manager','hse_officer'].includes(currentUser?.role || '');
@@ -102,7 +102,7 @@ export const EquipmentLendingModule: React.FC = () => {
   const availableCount = equipment.reduce((sum,e)=>sum+Math.max(0,e.total_quantity-e.defective_quantity-loans.reduce((s,l)=>s+l.items.filter(i=>i.equipment_id===e.id).reduce((q,i)=>q+i.quantity-i.returned_quantity,0),0)),0);
   const filteredLoans = useMemo(()=>loans.filter(l => {
     const matchesSearch=[l.recipient_full_name,l.recipient_national_id,l.recipient_mobile,l.contractor_company].join(' ').toLowerCase().includes(search.toLowerCase());
-    const matchesAlert=loanAlertFilter==='all'||(loanAlertFilter==='partial'&&l.status==='partially_returned')||(loanAlertFilter==='outstanding'&&l.items.some(i=>i.quantity>i.returned_quantity))||(loanAlertFilter==='overdue'&&['open','partially_returned'].includes(l.status)&&Boolean(l.expected_return_at)&&new Date(l.expected_return_at!).getTime()<Date.now());
+    const matchesAlert=loanAlertFilter==='all'||(loanAlertFilter==='open'&&l.status==='open')||(loanAlertFilter==='returned'&&l.status==='returned')||(loanAlertFilter==='partial'&&l.status==='partially_returned')||(loanAlertFilter==='outstanding'&&l.items.some(i=>i.quantity>i.returned_quantity))||(loanAlertFilter==='overdue'&&['open','partially_returned'].includes(l.status)&&Boolean(l.expected_return_at)&&new Date(l.expected_return_at!).getTime()<Date.now());
     return matchesSearch&&matchesAlert;
   }),[loans,search,loanAlertFilter]);
   const filteredEquipment=equipment.filter(e=>inventoryAlertFilter==='all'||(inventoryAlertFilter==='defective'&&e.defective_quantity>0)||(inventoryAlertFilter==='zero'&&!e.is_consumable&&e.total_quantity-e.defective_quantity-loans.reduce((n,l)=>n+l.items.filter(i=>i.equipment_id===e.id).reduce((q,i)=>q+i.quantity-i.returned_quantity,0),0)<=0));
