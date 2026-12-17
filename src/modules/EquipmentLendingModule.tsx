@@ -148,7 +148,7 @@ export const EquipmentLendingModule: React.FC = () => {
   useEffect(()=>{void loadData();},[loadData]);
 
   const persistDemo = (nextEquipment:Equipment[],nextLoans:Loan[]) => {
-    setEquipment(nextEquipment); setLoans(nextLoans);
+    setEquipment(nextEquipment); setLoans(nextLoans); setLastUpdated(new Date());
   };
   const resetEquipmentForm = () => {setEquipmentName('');setEquipmentTotal('1');setEquipmentDefective('0');setEquipmentConsumable(false);setEquipmentNotes('');setEditingEquipment(null);setShowEquipmentForm(false);};
   const saveEquipment = async () => {
