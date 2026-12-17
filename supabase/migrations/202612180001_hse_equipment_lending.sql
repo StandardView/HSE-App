@@ -67,6 +67,7 @@ CREATE TABLE IF NOT EXISTS public.hse_equipment_returns (
   received_by_name text NOT NULL DEFAULT '',
   notes text NOT NULL DEFAULT '',
   created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (id, organization_id),
   CONSTRAINT hse_equipment_returns_loan_tenant_fk FOREIGN KEY (loan_id, organization_id)
     REFERENCES public.hse_equipment_loans(id, organization_id) ON DELETE CASCADE
 );
@@ -84,6 +85,16 @@ CREATE TABLE IF NOT EXISTS public.hse_equipment_return_items (
   CONSTRAINT hse_return_items_loan_item_tenant_fk FOREIGN KEY (loan_item_id, organization_id)
     REFERENCES public.hse_equipment_loan_items(id, organization_id) ON DELETE RESTRICT
 );
+
+ALTER TABLE public.hse_loan_equipment DROP CONSTRAINT IF EXISTS hse_loan_equipment_created_by_fkey;
+ALTER TABLE public.hse_loan_equipment ADD CONSTRAINT hse_loan_equipment_created_by_tenant_fk
+  FOREIGN KEY (created_by, organization_id) REFERENCES public.profiles(id, organization_id) ON DELETE SET NULL (created_by);
+ALTER TABLE public.hse_equipment_loans DROP CONSTRAINT IF EXISTS hse_equipment_loans_issued_by_fkey;
+ALTER TABLE public.hse_equipment_loans ADD CONSTRAINT hse_equipment_loans_issued_by_tenant_fk
+  FOREIGN KEY (issued_by, organization_id) REFERENCES public.profiles(id, organization_id) ON DELETE SET NULL (issued_by);
+ALTER TABLE public.hse_equipment_returns DROP CONSTRAINT IF EXISTS hse_equipment_returns_received_by_fkey;
+ALTER TABLE public.hse_equipment_returns ADD CONSTRAINT hse_equipment_returns_received_by_tenant_fk
+  FOREIGN KEY (received_by, organization_id) REFERENCES public.profiles(id, organization_id) ON DELETE SET NULL (received_by);
 
 CREATE INDEX IF NOT EXISTS hse_loan_equipment_org_name_idx ON public.hse_loan_equipment(organization_id, name);
 CREATE INDEX IF NOT EXISTS hse_equipment_loans_org_status_idx ON public.hse_equipment_loans(organization_id, status, issued_at DESC);
