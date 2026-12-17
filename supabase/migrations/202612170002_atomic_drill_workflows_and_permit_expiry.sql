@@ -115,6 +115,68 @@ CREATE UNIQUE INDEX IF NOT EXISTS emergency_drill_observations_org_client_op_uid
   ON public.emergency_drill_observations (organization_id, client_op_id)
   WHERE client_op_id IS NOT NULL;
 
+-- F-05: client-authored event/evaluation rows must not be able to spoof actor identity.
+DROP POLICY IF EXISTS emergency_drill_events_insert ON public.emergency_drill_events;
+CREATE POLICY emergency_drill_events_insert
+ON public.emergency_drill_events FOR INSERT TO authenticated
+WITH CHECK (
+  organization_id = public.current_org_id()
+  AND public.is_hse_staff()
+  AND recorded_by = (public.current_profile()).id
+  AND EXISTS (
+    SELECT 1 FROM public.emergency_drills d
+    WHERE d.id = drill_id AND d.organization_id = public.current_org_id()
+  )
+);
+
+DROP POLICY IF EXISTS emergency_drill_events_update ON public.emergency_drill_events;
+CREATE POLICY emergency_drill_events_update
+ON public.emergency_drill_events FOR UPDATE TO authenticated
+USING (
+  organization_id = public.current_org_id()
+  AND public.is_hse_staff()
+  AND recorded_by = (public.current_profile()).id
+)
+WITH CHECK (
+  organization_id = public.current_org_id()
+  AND public.is_hse_staff()
+  AND recorded_by = (public.current_profile()).id
+  AND EXISTS (
+    SELECT 1 FROM public.emergency_drills d
+    WHERE d.id = drill_id AND d.organization_id = public.current_org_id()
+  )
+);
+
+DROP POLICY IF EXISTS emergency_drill_evaluations_insert ON public.emergency_drill_evaluations;
+CREATE POLICY emergency_drill_evaluations_insert
+ON public.emergency_drill_evaluations FOR INSERT TO authenticated
+WITH CHECK (
+  organization_id = public.current_org_id()
+  AND public.is_hse_staff()
+  AND evaluated_by = (public.current_profile()).id
+  AND EXISTS (
+    SELECT 1 FROM public.emergency_drills d
+    WHERE d.id = drill_id AND d.organization_id = public.current_org_id()
+  )
+);
+
+DROP POLICY IF EXISTS emergency_drill_evaluations_update ON public.emergency_drill_evaluations;
+CREATE POLICY emergency_drill_evaluations_update
+ON public.emergency_drill_evaluations FOR UPDATE TO authenticated
+USING (
+  organization_id = public.current_org_id()
+  AND public.is_hse_staff()
+)
+WITH CHECK (
+  organization_id = public.current_org_id()
+  AND public.is_hse_staff()
+  AND evaluated_by = (public.current_profile()).id
+  AND EXISTS (
+    SELECT 1 FROM public.emergency_drills d
+    WHERE d.id = drill_id AND d.organization_id = public.current_org_id()
+  )
+);
+
 CREATE OR REPLACE FUNCTION public.start_emergency_drill(p_drill_id uuid)
 RETURNS public.emergency_drills
 LANGUAGE plpgsql
