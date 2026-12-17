@@ -57,6 +57,7 @@ export type ModuleRoute =
   | 'inspections'
   | 'findings'
   | 'assets'
+  | 'equipment-lending'
   | 'risks'
   | 'permits'
   | 'emergency-drills'
