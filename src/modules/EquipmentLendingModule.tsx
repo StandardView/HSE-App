@@ -12,7 +12,7 @@ type Loan = {
   id: string; recipient_type: 'employee'|'contractor'; recipient_full_name: string; recipient_national_id: string;
   recipient_mobile: string; department_name: string; contractor_company: string; work_location: string;
   expected_return_at: string|null; issued_at: string; status: string; issue_signature: string; issue_notes: string;
-  issued_by_name: string; items: LoanItem[]; returns: ReturnRecord[];
+  issued_by_name: string; items: LoanItem[]; returns?: ReturnRecord[];
 };
 type ReturnLine = { loan_item_id: string; quantity: number; condition: string; notes: string };
 const CONDITION_OPTIONS = ['سالم','نیازمند بررسی','معیوب / خارج از سرویس'];
