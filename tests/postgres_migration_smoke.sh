@@ -77,10 +77,10 @@ BEGIN
      OR NOT has_function_privilege('service_role', 'public.create_managed_profile(uuid,uuid,text,text,text,uuid)', 'EXECUTE') THEN
     RAISE EXCEPTION 'Managed-profile RPC grants are not service-role-only';
   END IF;
-END $;
+END $$;
 
 BEGIN;
-DO $
+DO $$
 DECLARE
   org_a uuid;
   org_b uuid;
@@ -116,7 +116,7 @@ BEGIN
   EXCEPTION WHEN check_violation THEN
     NULL;
   END;
-END $;
+END $$;
 ROLLBACK;
 SQL
 
