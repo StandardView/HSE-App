@@ -42,8 +42,12 @@ BEGIN
         USING ERRCODE = '23514';
     END IF;
     IF NEW.end_time <= now() THEN
-      RAISE EXCEPTION 'An expired permit cannot be activated.'
-        USING ERRCODE = '23514';
+      IF TG_OP = 'UPDATE' AND OLD.status = 'active' THEN
+        NEW.status := 'expired';
+      ELSE
+        RAISE EXCEPTION 'An expired permit cannot be activated.'
+          USING ERRCODE = '23514';
+      END IF;
     END IF;
   END IF;
   RETURN NEW;
@@ -55,6 +59,54 @@ CREATE TRIGGER permit_active_window_guard
 BEFORE INSERT OR UPDATE OF status, start_time, end_time
 ON public.permits
 FOR EACH ROW EXECUTE FUNCTION public.enforce_permit_active_window();
+
+-- Explicit expiry sweep for active permits. Called during HSE data refresh; no cron is required.
+CREATE OR REPLACE FUNCTION public.expire_due_permits()
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $
+DECLARE
+  v_profile public.profiles%ROWTYPE;
+  v_count integer;
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'Authentication required.' USING ERRCODE = '42501';
+  END IF;
+  SELECT * INTO v_profile FROM public.profiles
+  WHERE auth_user_id = auth.uid() AND status = 'active' LIMIT 1;
+  IF NOT FOUND OR v_profile.role NOT IN ('super_admin','hse_manager','hse_officer') THEN
+    RAISE EXCEPTION 'Active HSE profile required.' USING ERRCODE = '42501';
+  END IF;
+
+  WITH due_permits AS (
+    SELECT id FROM public.permits
+    WHERE organization_id = v_profile.organization_id
+      AND status = 'active' AND end_time <= now()
+    FOR UPDATE SKIP LOCKED
+  ),
+  expired AS (
+    UPDATE public.permits p
+    SET status = 'expired', updated_by = v_profile.id, updated_at = now()
+    FROM due_permits d
+    WHERE p.id = d.id
+    RETURNING p.id, p.code
+  )
+  INSERT INTO public.audit_events
+    (organization_id, actor_id, actor_name, actor_role, action, entity_type, entity_id, details)
+  SELECT v_profile.organization_id, v_profile.id, v_profile.full_name, v_profile.role,
+         'انقضای خودکار مجوز کار', 'permit', e.id,
+         jsonb_build_object('permit_code', e.code, 'to_status', 'expired')
+  FROM expired e;
+
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  RETURN v_count;
+END;
+$;
+
+REVOKE ALL ON FUNCTION public.expire_due_permits() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.expire_due_permits() TO authenticated;
 
 -- F-05: client operation IDs make observation writes retry-safe.
 ALTER TABLE public.emergency_drill_observations
