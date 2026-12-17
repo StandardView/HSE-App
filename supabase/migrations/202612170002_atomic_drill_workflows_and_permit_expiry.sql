@@ -251,7 +251,6 @@ USING (
 )
 WITH CHECK (
   organization_id = public.current_org_id()
-  AND (delivered_by IS NULL OR delivered_by = (public.current_profile()).id)
   AND EXISTS (
     SELECT 1 FROM public.emergency_drills d
     WHERE d.id = emergency_drill_msel.drill_id
@@ -297,18 +296,59 @@ ON public.emergency_drill_documents FOR UPDATE TO authenticated
 USING (
   organization_id = public.current_org_id()
   AND public.is_hse_staff()
-  AND uploaded_by = (public.current_profile()).id
 )
 WITH CHECK (
   organization_id = public.current_org_id()
   AND public.is_hse_staff()
-  AND uploaded_by = (public.current_profile()).id
   AND EXISTS (
     SELECT 1 FROM public.emergency_drills d
     WHERE d.id = emergency_drill_documents.drill_id
       AND d.organization_id = public.current_org_id()
   )
 );
+
+-- Keep original uploader and delivery attribution immutable after the first write.
+CREATE OR REPLACE FUNCTION public.prevent_drill_document_uploader_reassignment()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = pg_catalog, public, pg_temp
+AS $
+BEGIN
+  IF NEW.uploaded_by IS DISTINCT FROM OLD.uploaded_by THEN
+    RAISE EXCEPTION 'Document uploader attribution is immutable.';
+  END IF;
+  RETURN NEW;
+END;
+$;
+
+DROP TRIGGER IF EXISTS emergency_drill_document_uploader_immutable ON public.emergency_drill_documents;
+CREATE TRIGGER emergency_drill_document_uploader_immutable
+BEFORE UPDATE OF uploaded_by ON public.emergency_drill_documents
+FOR EACH ROW EXECUTE FUNCTION public.prevent_drill_document_uploader_reassignment();
+
+CREATE OR REPLACE FUNCTION public.prevent_msel_delivery_actor_reassignment()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = pg_catalog, public, pg_temp
+AS $
+BEGIN
+  IF OLD.delivered_by IS NOT NULL AND NEW.delivered_by IS DISTINCT FROM OLD.delivered_by THEN
+    RAISE EXCEPTION 'MSEL delivery attribution is immutable once recorded.';
+  END IF;
+  IF OLD.delivered_by IS NULL AND NEW.delivered_by IS NOT NULL
+     AND NEW.delivered_by IS DISTINCT FROM (public.current_profile()).id THEN
+    RAISE EXCEPTION 'MSEL delivery actor must be the authenticated profile.';
+  END IF;
+  RETURN NEW;
+END;
+$;
+
+DROP TRIGGER IF EXISTS emergency_drill_msel_delivery_actor_guard ON public.emergency_drill_msel;
+CREATE TRIGGER emergency_drill_msel_delivery_actor_guard
+BEFORE UPDATE OF delivered_by ON public.emergency_drill_msel
+FOR EACH ROW EXECUTE FUNCTION public.prevent_msel_delivery_actor_reassignment();
 
 CREATE OR REPLACE FUNCTION public.start_emergency_drill(p_drill_id uuid)
 RETURNS public.emergency_drills
