@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+const aarHistory = read('../supabase/migrations/202612170000_emergency_drill_aar_review_history.sql');
 const tenant = read('../supabase/migrations/202612170001_tenant_and_incident_privacy_hardening.sql');
 const drills = read('../supabase/migrations/202612170002_atomic_drill_workflows_and_permit_expiry.sql');
 const users = read('../supabase/migrations/202612170003_atomic_user_management.sql');
@@ -12,7 +13,11 @@ const context = read('../src/context/HseContext.tsx');
 const exports = read('../src/utils/exportUtils.ts');
 const docs = read('../docs/SUPABASE_SETUP.md');
 
-assert.match(tenant, /FOREIGN KEY \(%I, organization_id\)/);
+assert.match(aarHistory, /CREATE OR REPLACE FUNCTION public\\.record_emergency_drill_aar_review/);
+assert.match(aarHistory, /SECURITY DEFINER/);
+assert.match(aarHistory, /REVOKE ALL ON FUNCTION public\\.record_emergency_drill_aar_review\\(\\) FROM PUBLIC, anon, authenticated/);
+assert.match(aarHistory, /CREATE TRIGGER emergency_drill_aar_review_history/);
+assert.match(tenant, /FOREIGN KEY \\(%I, organization_id\\)/);
 assert.match(tenant, /incident_sensitive_notes/);
 assert.match(tenant, /CREATE POLICY incident_sensitive_notes_select/);
 assert.match(tenant, /REVOKE ALL ON public\.incident_sensitive_notes FROM PUBLIC, anon, authenticated/);
@@ -55,6 +60,7 @@ assert.match(exports, /application_snapshot_not_full_database_backup/);
 assert.match(exports, /storage_objects/);
 assert.match(exports, /sensitive_notes_restricted: ''/);
 assert.match(docs, /ترتیب کامل اجرای Migrationها/);
+assert.match(docs, /202612170000_emergency_drill_aar_review_history/);
 assert.match(docs, /202612170001_tenant_and_incident_privacy_hardening/);
 assert.match(docs, /202612170002_atomic_drill_workflows_and_permit_expiry/);
 assert.match(docs, /202612170003_atomic_user_management/);
