@@ -96,6 +96,32 @@ ALTER TABLE public.hse_equipment_returns DROP CONSTRAINT IF EXISTS hse_equipment
 ALTER TABLE public.hse_equipment_returns ADD CONSTRAINT hse_equipment_returns_received_by_tenant_fk
   FOREIGN KEY (received_by, organization_id) REFERENCES public.profiles(id, organization_id) ON DELETE SET NULL (received_by);
 
+CREATE OR REPLACE FUNCTION public.guard_hse_loan_equipment_stock()
+RETURNS trigger LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $
+DECLARE v_outstanding integer;
+BEGIN
+  SELECT coalesce(sum(li.quantity - li.returned_quantity),0)::integer INTO v_outstanding
+  FROM public.hse_equipment_loan_items li
+  JOIN public.hse_equipment_loans l ON l.id = li.loan_id AND l.organization_id = li.organization_id
+  WHERE li.equipment_id = NEW.id AND li.organization_id = NEW.organization_id
+    AND l.status IN ('open','partially_returned');
+  IF NEW.total_quantity - NEW.defective_quantity < v_outstanding THEN
+    RAISE EXCEPTION 'موجودی کل و معیوب نمی‌تواند از تعداد تجهیزات امانی نزد افراد کمتر باشد.';
+  END IF;
+  IF NEW.is_consumable AND v_outstanding > 0 THEN
+    RAISE EXCEPTION 'تجهیز دارای تحویل امانی فعال را نمی‌توان به مصرفی تغییر داد.';
+  END IF;
+  RETURN NEW;
+END;
+$;
+DROP TRIGGER IF EXISTS hse_loan_equipment_stock_guard ON public.hse_loan_equipment;
+CREATE TRIGGER hse_loan_equipment_stock_guard
+BEFORE UPDATE OF total_quantity, defective_quantity, is_consumable
+ON public.hse_loan_equipment
+FOR EACH ROW EXECUTE FUNCTION public.guard_hse_loan_equipment_stock();
+
 CREATE INDEX IF NOT EXISTS hse_loan_equipment_org_name_idx ON public.hse_loan_equipment(organization_id, name);
 CREATE INDEX IF NOT EXISTS hse_equipment_loans_org_status_idx ON public.hse_equipment_loans(organization_id, status, issued_at DESC);
 CREATE INDEX IF NOT EXISTS hse_equipment_loans_national_id_idx ON public.hse_equipment_loans(organization_id, recipient_national_id);
@@ -160,6 +186,9 @@ BEGIN
   IF jsonb_typeof(p_items) <> 'array' OR jsonb_array_length(p_items) = 0 THEN
     RAISE EXCEPTION 'حداقل یک قلم تجهیزات باید انتخاب شود.';
   END IF;
+  IF coalesce(p_issue_signature,'') = '' OR length(p_issue_signature) > 1000000 THEN
+    RAISE EXCEPTION 'امضای دریافت‌کننده الزامی یا بیش از حد مجاز است.';
+  END IF;
   IF coalesce(p_recipient->>'full_name','') = '' OR coalesce(p_recipient->>'national_id','') !~ '^[0-9]{10}$'
      OR coalesce(p_recipient->>'mobile','') !~ '^[0-9]{10,15}$'
      OR coalesce(p_recipient->>'recipient_type','') NOT IN ('employee','contractor') THEN
@@ -178,7 +207,7 @@ BEGIN
     coalesce(p_issue_signature,''), coalesce(p_issue_notes,''), v_profile.id, v_profile.full_name
   );
 
-  FOR v_item IN SELECT value FROM jsonb_array_elements(p_items) LOOP
+  FOR v_item IN SELECT value FROM jsonb_array_elements(p_items) ORDER BY value->>'equipment_id' LOOP
     v_qty := (v_item->>'quantity')::integer;
     IF v_qty <= 0 THEN RAISE EXCEPTION 'تعداد تحویل باید بیشتر از صفر باشد.'; END IF;
     SELECT * INTO v_equipment FROM public.hse_loan_equipment
@@ -232,6 +261,9 @@ BEGIN
   END IF;
   IF jsonb_typeof(p_items) <> 'array' OR jsonb_array_length(p_items) = 0 THEN
     RAISE EXCEPTION 'حداقل یک قلم برای عودت باید ثبت شود.';
+  END IF;
+  IF coalesce(p_return_signature,'') = '' OR length(p_return_signature) > 1000000 THEN
+    RAISE EXCEPTION 'امضای عودت‌دهنده الزامی یا بیش از حد مجاز است.';
   END IF;
   INSERT INTO public.hse_equipment_returns
     (id, organization_id, loan_id, returner_name, return_signature, received_by, received_by_name, notes)
