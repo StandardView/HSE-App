@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Printer, FileSpreadsheet, AlertTriangle, RefreshCw } from 'lucide-react';
+import { Printer, FileSpreadsheet } from 'lucide-react';
 
 type AnalyticsEquipment = { id:string; name:string; total_quantity:number; defective_quantity:number; is_consumable:boolean };
 type AnalyticsLoan = {
@@ -58,15 +58,15 @@ export const EquipmentLendingAnalytics:React.FC<Props>=({equipment,loans,departm
   const outstanding=loans.reduce((sum,l)=>sum+(!department||l.department_name===department?l.items.reduce((s,i)=>s+Math.max(0,i.quantity-i.returned_quantity),0):0),0);
   const defective=equipment.filter(e=>e.defective_quantity>0);
   const zero=equipment.filter(e=>!e.is_consumable&&e.total_quantity-e.defective_quantity-loans.reduce((sum,l)=>sum+l.items.filter(i=>i.equipment_id===e.id).reduce((s,i)=>s+i.quantity-i.returned_quantity,0),0)<=0);
-  const reportRows=analyticsLoans.flatMap(l=>l.items.map(i=>[l.recipient_full_name,l.department_name,new Date(l.issued_at).toLocaleDateString('fa-IR'),i.equipment?.name||'تجهیز',i.quantity,i.returned_quantity,i.quantity-i.returned_quantity,l.status]));
+  const reportRows=analyticsLoans.flatMap(l=>l.items.map(i=>[l.recipient_full_name,l.department_name,new Date(l.issued_at).toLocaleDateString('fa-IR'),i.equipment?.name||'تجهیز',i.quantity,i.returned_quantity,i.quantity-i.returned_quantity,statusText(l.status)]));
   const exportExcel=()=>{
     const html='<html><head><meta charset="UTF-8"></head><body dir="rtl"><h2>گزارش تحویل و عودت تجهیزات HSE</h2><table border="1"><tr><th>دریافت‌کننده</th><th>واحد</th><th>تاریخ تحویل</th><th>تجهیز</th><th>تحویلی</th><th>عودت‌شده</th><th>مانده</th><th>وضعیت</th></tr>'+reportRows.map(row=>'<tr>'+row.map(v=>'<td>'+escapeHtml(v)+'</td>').join('')+'</tr>').join('')+'</table></body></html>';
-    const blob=new Blob(['\ufeff',html],{type:'application/vnd.ms-excel;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='equipment-lending-report.xls';a.click();URL.revokeObjectURL(url);
+    const blob=new Blob(['\ufeff',html],{type:'application/vnd.ms-excel;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='equipment-lending-report.xls';a.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);
   };
   const printReport=()=>{
     const w=window.open('','_blank');if(!w){showToast('error','پنجره گزارش مسدود شد؛ اجازه بازشدن پنجره‌های بازشو را فعال کنید.');return;}
-    const html='<html lang="fa" dir="rtl"><head><meta charset="UTF-8"><title>گزارش تحویل و عودت</title><style>body{font-family:Tahoma,Arial;padding:24px;color:#111}table{width:100%;border-collapse:collapse;margin-top:18px}td,th{border:1px solid #bbb;padding:8px;text-align:right;font-size:12px}th{background:#eee}</style></head><body><h2>گزارش تحویل و عودت تجهیزات HSE</h2><p>تاریخ تهیه: '+new Date().toLocaleString('fa-IR')+' | تعداد پرونده‌ها: '+analyticsLoans.length+'</p><table><tr><th>دریافت‌کننده</th><th>واحد</th><th>تاریخ تحویل</th><th>تعداد اقلام</th><th>وضعیت</th><th>موعد عودت</th></tr>'+analyticsLoans.map(l=>'<tr><td>'+escapeHtml(l.recipient_full_name)+'</td><td>'+escapeHtml(l.department_name)+'</td><td>'+escapeHtml(new Date(l.issued_at).toLocaleDateString('fa-IR'))+'</td><td>'+l.items.reduce((s,i)=>s+i.quantity,0)+'</td><td>'+escapeHtml(l.status)+'</td><td>'+escapeHtml(l.expected_return_at?new Date(l.expected_return_at).toLocaleDateString('fa-IR'):'—')+'</td></tr>').join('')+'</table></body></html>';
-    w.document.write(html);w.document.close();w.onload=()=>w.print();
+    const html='<html lang="fa" dir="rtl"><head><meta charset="UTF-8"><title>گزارش تحویل و عودت</title><style>body{font-family:Tahoma,Arial;padding:24px;color:#111}table{width:100%;border-collapse:collapse;margin-top:18px}td,th{border:1px solid #bbb;padding:8px;text-align:right;font-size:12px}th{background:#eee}</style></head><body><h2>گزارش تحویل و عودت تجهیزات HSE</h2><p>تاریخ تهیه: '+new Date().toLocaleString('fa-IR')+' | تعداد پرونده‌ها: '+analyticsLoans.length+'</p><table><tr><th>دریافت‌کننده</th><th>واحد</th><th>تاریخ تحویل</th><th>تعداد اقلام</th><th>وضعیت</th><th>موعد عودت</th></tr>'+analyticsLoans.map(l=>'<tr><td>'+escapeHtml(l.recipient_full_name)+'</td><td>'+escapeHtml(l.department_name)+'</td><td>'+escapeHtml(new Date(l.issued_at).toLocaleDateString('fa-IR'))+'</td><td>'+l.items.reduce((s,i)=>s+i.quantity,0)+'</td><td>'+escapeHtml(statusText(l.status))+'</td><td>'+escapeHtml(l.expected_return_at?new Date(l.expected_return_at).toLocaleDateString('fa-IR'):'—')+'</td></tr>').join('')+'</table></body></html>';
+    let didPrint=false;const runPrint=()=>{if(didPrint)return;didPrint=true;w.print();};w.onload=runPrint;w.document.write(html);w.document.close();window.setTimeout(runPrint,700);
   };
   const maxBar=Math.max(1,...monthly.flatMap(m=>[m.issued,m.returned]));
   return <div className="space-y-4">
