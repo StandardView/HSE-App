@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const migration = read('../supabase/migrations/202612160005_emergency_drills.sql');
 const lifecycleMigration = read('../supabase/migrations/202612160006_emergency_drills_lifecycle.sql');
+const atomicMigration = read('../supabase/migrations/202612170002_atomic_drill_workflows_and_permit_expiry.sql');
 const workspace = read('../src/modules/EmergencyDrillsWorkspace.tsx');
 const recurrenceMigration = read('../supabase/migrations/202612160007_emergency_drill_recurrence_aar_approval.sql');
 const moduleSource = read('../src/modules/EmergencyDrillsWorkspace.tsx');
@@ -21,7 +22,8 @@ assert.match(migration, /accounted_count \+ unaccounted_count <= participants_co
 assert.match(moduleSource, /evacuation_duration_seconds/);
 assert.match(moduleSource, /a\+u!==p/);
 assert.match(moduleSource, /emergency_drill_observations/);
-assert.match(moduleSource, /corrective_actions/);
+assert.match(moduleSource, /rpc\('create_drill_observation_capa'/);
+assert.match(atomicMigration, /create_drill_observation_capa/);
 assert.match(moduleSource, /const start=/);
 assert.match(moduleSource, /status:'in_progress'/);
 assert.match(moduleSource, /filtered/);
