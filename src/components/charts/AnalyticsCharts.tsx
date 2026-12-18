@@ -1211,11 +1211,11 @@ export const IncidentTimeHeatMap: React.FC<{
         </div>
       ) : (
         <>
-          <div className="overflow-x-auto pb-2">
-            <div className="min-w-[680px]">
+          <div className="w-full min-w-0 pb-2">
+            <div className="w-full min-w-0">
               {/* Hour header */}
-              <div className="grid grid-cols-[76px_repeat(24,minmax(0,1fr))] gap-1 mb-1 text-[10px] font-mono tabular-nums text-[#64748B] dark:text-slate-400 text-center">
-                <div className="text-right pr-1 font-sans font-medium">روز / ساعت</div>
+              <div className="grid grid-cols-[42px_repeat(24,minmax(0,1fr))] sm:grid-cols-[76px_repeat(24,minmax(0,1fr))] gap-0.5 sm:gap-1 mb-1 text-[8px] sm:text-[10px] font-mono tabular-nums text-[#64748B] dark:text-slate-400 text-center">
+                <div className="text-right pr-0.5 sm:pr-1 font-sans font-medium">روز/ساعت</div>
                 {Array.from({ length: 24 }, (_, h) => (
                   <div key={h}>{toPersianDigits(String(h).padStart(2, '0'))}</div>
                 ))}
@@ -1228,9 +1228,9 @@ export const IncidentTimeHeatMap: React.FC<{
                   return (
                     <div
                       key={dayLabel}
-                      className="grid grid-cols-[76px_repeat(24,minmax(0,1fr))] gap-1 items-center"
+                      className="grid grid-cols-[42px_repeat(24,minmax(0,1fr))] sm:grid-cols-[76px_repeat(24,minmax(0,1fr))] gap-0.5 sm:gap-1 items-center"
                     >
-                      <div className="text-[11px] font-medium text-[#334155] dark:text-slate-300 truncate pr-1">
+                      <div className="text-[8px] sm:text-[11px] font-medium text-[#334155] dark:text-slate-300 truncate pr-0.5 sm:pr-1">
                         {dayLabel}
                       </div>
                       {rowCells.map((cell) => (
@@ -1242,7 +1242,7 @@ export const IncidentTimeHeatMap: React.FC<{
                           onClick={() => cell.count > 0 && onCellClick(cell)}
                           disabled={cell.count === 0}
                           title={`${cell.weekdayLabel} ساعت ${toPersianDigits(String(cell.hour).padStart(2, '0'))}:۰۰ — ${toPersianDigits(cell.count)} رویداد`}
-                          className={`h-7 rounded-[5px] border text-[10px] font-mono tabular-nums font-semibold flex items-center justify-center transition-transform ${
+                          className={`h-5 sm:h-7 min-w-0 rounded-[3px] sm:rounded-[5px] border text-[7px] sm:text-[10px] font-mono tabular-nums font-semibold flex items-center justify-center transition-transform ${
                             cell.count > 0 ? 'hover:scale-105 cursor-pointer' : 'cursor-default'
                           } ${getCellStyle(cell.count)}`}
                         >

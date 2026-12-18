@@ -254,7 +254,7 @@ export const RiskModule: React.FC = () => {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-xs text-center border-collapse min-w-[500px]">
+          <table className="w-full table-fixed text-[10px] sm:text-xs text-center border-collapse">
             <thead>
               <tr className="bg-[#F8FAFC] dark:bg-slate-800/70">
                 <th className="p-2.5 text-[#475569] dark:text-slate-300 font-semibold border border-[#E2E8F0] dark:border-slate-700">
@@ -263,7 +263,7 @@ export const RiskModule: React.FC = () => {
                 {[1, 2, 3, 4, 5].map((s) => (
                   <th
                     key={s}
-                    className="p-2.5 font-mono font-semibold text-[#172033] dark:text-slate-200 border border-[#E2E8F0] dark:border-slate-700"
+                    className="p-1 sm:p-2.5 font-mono text-[9px] sm:text-xs font-semibold text-[#172033] dark:text-slate-200 border border-[#E2E8F0] dark:border-slate-700"
                   >
                     شدت {toPersianDigits(s)}
                   </th>
@@ -273,7 +273,7 @@ export const RiskModule: React.FC = () => {
             <tbody>
               {[5, 4, 3, 2, 1].map((l) => (
                 <tr key={l}>
-                  <td className="p-2.5 font-mono font-semibold text-[#172033] dark:text-slate-200 bg-[#F8FAFC] dark:bg-slate-800/70 border border-[#E2E8F0] dark:border-slate-700">
+                  <td className="p-1 sm:p-2.5 font-mono text-[9px] sm:text-xs font-semibold text-[#172033] dark:text-slate-200 bg-[#F8FAFC] dark:bg-slate-800/70 border border-[#E2E8F0] dark:border-slate-700">
                     احتمال {toPersianDigits(l)}
                   </td>
                   {[1, 2, 3, 4, 5].map((s) => {
@@ -296,14 +296,14 @@ export const RiskModule: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => setMatrixFilter(isSelected ? null : { l, s })}
-                          className={`w-full py-2 px-1 rounded-md transition-all cursor-pointer ${
+                          className={`w-full min-h-[44px] sm:min-h-[56px] py-1 sm:py-2 px-0.5 rounded-md transition-all cursor-pointer ${
                             isSelected ? 'ring-2 ring-[#14243A] dark:ring-white bg-white/40 dark:bg-black/20' : ''
                           }`}
                         >
-                          <div className="font-mono font-bold text-sm text-[#172033] dark:text-slate-100">
+                          <div className="font-mono font-bold text-xs sm:text-sm text-[#172033] dark:text-slate-100">
                             {toPersianDigits(score)}
                           </div>
-                          <div className="text-[11px] font-medium text-[#475569] dark:text-slate-300 tabular-nums mt-0.5">
+                          <div className="hidden sm:block text-[11px] font-medium text-[#475569] dark:text-slate-300 tabular-nums mt-0.5">
                             {count > 0 ? `${toPersianDigits(count)} مورد` : '—'}
                           </div>
                         </button>

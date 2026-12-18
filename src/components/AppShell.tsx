@@ -112,7 +112,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     : 'آ';
 
   return (
-    <div className="min-h-screen bg-[#F4F7FB] dark:bg-slate-950 text-[#172033] dark:text-slate-100 flex">
+    <div className="hse-app-viewport hse-mobile-touch min-h-screen bg-[#F4F7FB] dark:bg-slate-950 text-[#172033] dark:text-slate-100 flex">
       {/* Desktop Sidebar (RTL Right) */}
       <aside
         className={`no-print hidden lg:flex lg:flex-col lg:shrink-0 border-l border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 transition-[width] duration-200 ease-out sticky top-0 h-screen ${
@@ -266,9 +266,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 pb-16 lg:pb-0">
+      <div className="flex-1 flex flex-col min-w-0 pb-[calc(4rem+env(safe-area-inset-bottom,0px))] lg:pb-0">
         {/* Global Application Header */}
-        <header className="no-print sticky top-0 z-30 h-14 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-b border-[#E2E8F0] dark:border-slate-800 px-4 lg:px-6 flex items-center justify-between gap-4">
+        <header className="hse-mobile-header no-print sticky top-0 z-30 min-h-14 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-b border-[#E2E8F0] dark:border-slate-800 px-4 lg:px-6 py-1 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -284,7 +284,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                 سامانه HSE هتل آراز
               </span>
               <ChevronLeft className="hidden sm:inline w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
-              <h1 className="text-sm sm:text-[15px] font-semibold text-[#172033] dark:text-slate-100 truncate">
+              <h1 className="hse-module-title text-sm sm:text-[15px] font-semibold text-[#172033] dark:text-slate-100 truncate">
                 {activeNav.label}
               </h1>
               <span className="hidden md:inline text-xs text-[#64748B] dark:text-slate-400 whitespace-nowrap">
@@ -293,8 +293,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <PWAInstallButton />
+          <div className="hse-mobile-header-actions flex items-center gap-2 shrink-0">
+            <div className="hse-mobile-hide-install"><PWAInstallButton /></div>
 
             {/* Offline / Sync Control */}
             <Tooltip
@@ -313,7 +313,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                   if (pendingSyncCount > 0 && effectiveOnline) runSyncNow();
                   else setSimulatedOffline(!simulatedOffline);
                 }}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium border transition-colors whitespace-nowrap shrink-0 min-h-[38px] cursor-pointer ${
+                className={`hse-mobile-status inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium border transition-colors whitespace-nowrap shrink-0 min-h-[44px] cursor-pointer ${
                   !effectiveOnline
                     ? 'border-amber-300 bg-amber-50 text-[#B45309] dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
                     : failedSyncCount > 0
@@ -352,7 +352,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               <button
                 type="button"
                 onClick={() => setNotifOpen(true)}
-                className="relative p-2 rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 text-[#475569] dark:text-slate-300 hover:bg-[#F8FAFC] dark:hover:bg-slate-800 transition-colors min-w-[38px] min-h-[38px] flex items-center justify-center cursor-pointer"
+                className="relative p-2 rounded-lg border border-[#E2E8F0] dark:border-slate-700 bg-white dark:bg-slate-900 text-[#475569] dark:text-slate-300 hover:bg-[#F8FAFC] dark:hover:bg-slate-800 transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer"
                 aria-label="اعلان‌ها"
               >
                 <Bell className="w-4 h-4" />
@@ -475,7 +475,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         )}
 
         {/* Viewport Content */}
-        <main className="flex-1 p-4 sm:p-5 lg:p-6 max-w-[1440px] w-full mx-auto">
+        <main className="flex-1 min-w-0 p-3 sm:p-5 lg:p-6 max-w-[1440px] w-full mx-auto">
           <div key={activeRoute} className="hse-page-enter">
             {children}
           </div>
@@ -484,7 +484,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
       {/* Mobile Bottom Tab Bar (<= 15% height, >= 44px touch targets) */}
       <nav
-        className="no-print lg:hidden fixed bottom-0 left-0 right-0 z-30 h-16 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-[#E2E8F0] dark:border-slate-800 grid grid-cols-5 items-center"
+        className="no-print lg:hidden fixed bottom-0 left-0 right-0 z-30 h-[calc(4rem+env(safe-area-inset-bottom,0px))] pb-[env(safe-area-inset-bottom,0px)] bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-[#E2E8F0] dark:border-slate-800 grid grid-cols-5 items-center"
         aria-label="منوی سریع موبایل"
       >
         {(['dashboard', 'inspections', 'findings', 'permits'] as ModuleRoute[])
@@ -562,6 +562,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               </button>
             );
           })}
+        </div>
+        <div className="sm:hidden border-t border-[#EDF1F5] dark:border-slate-800 p-3">
+          <PWAInstallButton />
         </div>
       </Drawer>
 
