@@ -360,6 +360,10 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             : resolved.users.find((u) => u.id === savedUserId) || null;
           setCurrentUser(found);
         }
+      } catch (error) {
+        if (active) {
+          showToast('error', error instanceof Error ? `بازیابی داده‌های محلی ناموفق بود: ${error.message}` : 'بازیابی داده‌های محلی ناموفق بود.');
+        }
       } finally {
         if (active) setIsLoading(false);
       }
@@ -372,8 +376,8 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const persistSnapshot = useCallback(
     async (next: HseDatabaseSnapshot, envOverride?: AppEnvironment) => {
       const targetEnv = envOverride ?? environment;
-      setSnapshot(next);
       await saveSnapshotToIdb(targetEnv, next);
+      setSnapshot(next);
     },
     [environment]
   );
