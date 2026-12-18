@@ -557,17 +557,18 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       let authSignOutError: unknown = null;
       if (sb) {
         try {
-          const { error } = await sb.auth.signOut();
+          const { error } = await sb.auth.signOut({ scope: 'local' });
           if (error) authSignOutError = error;
         } catch (error) {
           authSignOutError = error;
         }
       }
 
-      // Local privacy cleanup must run even if remote sign-out fails.
-      await clearEnvironmentData('production', organizationId);
+      // Clear in-memory operational data immediately, then purge persistent browser data.
       setSnapshot(createEmptyProductionOrganization());
       setSyncQueue([]);
+      // Local privacy cleanup must run even if Supabase sign-out fails.
+      await clearEnvironmentData('production', organizationId);
       if (authSignOutError) {
         throw new Error(authSignOutError instanceof Error ? authSignOutError.message : 'خروج از نشست ابری با خطا مواجه شد؛ اطلاعات محلی پاک‌سازی شدند.');
       }
