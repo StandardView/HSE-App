@@ -47,7 +47,7 @@ import {
   canVerifyAndCloseFinding,
 } from '../services/permissions';
 import { getSupabaseClient } from '../services/supabaseClient';
-import { loadCloudOperationalData, removeEvidencePaths, signedEvidenceUrl, uploadEvidence, writeCloudAuditEvent } from '../services/hseCloud';
+import { fetchAllRows, loadCloudOperationalData, removeEvidencePaths, signedEvidenceUrl, uploadEvidence, writeCloudAuditEvent } from '../services/hseCloud';
 import { mergeCloudAndLocal } from '../services/cloudMerge';
 import { useOnlineStatus } from '../hooks/usePWAInstall';
 
@@ -445,24 +445,24 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           const { error: expiryError } = await sb.rpc('expire_due_permits');
           if (expiryError) throw new Error(`به‌روزرسانی وضعیت مجوزهای منقضی‌شده ناموفق بود: ${expiryError.message}`);
         }
-        const [orgResult, deptResult, locationResult, usersResult, assetsResult, assetInspectionsResult, permitsResult, operational] =
+        const [orgResult, departmentsRows, locationsRows, usersRows, assetsRows, assetInspectionsRows, permitsRows, operational] =
           await Promise.all([
             sb.from('organizations').select('*').eq('id', profile.organization_id).single(),
-            sb.from('departments').select('*').eq('organization_id', profile.organization_id),
-            sb.from('locations').select('*').eq('organization_id', profile.organization_id),
-            sb.from('profiles').select('*').eq('organization_id', profile.organization_id),
-            sb.from('assets').select('*').eq('organization_id', profile.organization_id).order('created_at', { ascending: false }),
-            sb.from('asset_inspections').select('*').eq('organization_id', profile.organization_id).order('inspected_at', { ascending: false }),
-            sb.from('permits').select('*').eq('organization_id', profile.organization_id).order('created_at', { ascending: false }),
+            fetchAllRows(() => sb.from('departments').select('*').eq('organization_id', profile.organization_id).order('id', { ascending: true })),
+            fetchAllRows(() => sb.from('locations').select('*').eq('organization_id', profile.organization_id).order('id', { ascending: true })),
+            fetchAllRows(() => sb.from('profiles').select('*').eq('organization_id', profile.organization_id).order('id', { ascending: true })),
+            fetchAllRows(() => sb.from('assets').select('*').eq('organization_id', profile.organization_id).order('created_at', { ascending: false }).order('id', { ascending: true })),
+            fetchAllRows(() => sb.from('asset_inspections').select('*').eq('organization_id', profile.organization_id).order('inspected_at', { ascending: false }).order('id', { ascending: true })),
+            fetchAllRows(() => sb.from('permits').select('*').eq('organization_id', profile.organization_id).order('created_at', { ascending: false }).order('id', { ascending: true })),
             loadCloudOperationalData(sb, profile.organization_id, profile.role),
           ]);
-        const remoteError = orgResult.error || deptResult.error || locationResult.error ||
-          usersResult.error || assetsResult.error || assetInspectionsResult.error || permitsResult.error;
-        if (remoteError || !orgResult.data) throw new Error(remoteError?.message || 'دریافت اطلاعات سازمان از پایگاه داده مرکزی ناموفق بود.');
+        if (orgResult.error || !orgResult.data) {
+          throw new Error(orgResult.error?.message || 'دریافت اطلاعات سازمان از پایگاه داده مرکزی ناموفق بود.');
+        }
 
         const remoteOrg = orgResult.data as any;
         const remoteConfig = (remoteOrg.config || {}) as Record<string, unknown>;
-        const remoteUsers = (usersResult.data || []).map((u: any): UserProfile => ({
+        const remoteUsers = usersRows.map((u: any): UserProfile => ({
           id: u.id, organization_id: u.organization_id, full_name: u.full_name, email: u.email,
           role: u.role, department_id: u.department_id || '', status: u.status,
           created_at: u.created_at, updated_at: u.updated_at,
@@ -470,7 +470,7 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const activeProfile = remoteUsers.find((u) => u.id === profile.id);
         if (!activeProfile) throw new Error('پروفایل کاربر در سازمان قابل بازیابی نیست.');
 
-        const remoteAssets: Asset[] = (assetsResult.data || []).map((a: any) => ({
+        const remoteAssets: Asset[] = assetsRows.map((a: any) => ({
           id: a.id, organization_id: a.organization_id, asset_code: a.asset_code, qr_token: a.qr_token,
           name: a.name, asset_type: a.asset_type, location_id: a.location_id, department_id: a.department_id,
           manufacturer: a.manufacturer || '', model: a.model || '', serial_number: a.serial_number || '',
@@ -479,13 +479,13 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           maintenance_history: Array.isArray(a.maintenance_history) ? a.maintenance_history : [],
           created_at: a.created_at, updated_at: a.updated_at,
         }));
-        const remoteAssetInspections: AssetInspection[] = (assetInspectionsResult.data || []).map((i: any) => ({
+        const remoteAssetInspections: AssetInspection[] = assetInspectionsRows.map((i: any) => ({
           id: i.id, organization_id: i.organization_id, asset_id: i.asset_id,
           inspector_id: i.inspector_id || '', inspected_at: i.inspected_at,
           condition_result: i.condition_result, notes: i.notes || '',
           next_due_date: i.next_due_date, created_at: i.created_at,
         }));
-        const remotePermits: PermitToWork[] = (permitsResult.data || []).map(mapPermitRow);
+        const remotePermits: PermitToWork[] = permitsRows.map(mapPermitRow);
         const remotePermitIds = new Set(remotePermits.map((permit) => permit.id));
         const localOnlyPermits = snapshot.permits
           .filter((permit) => permit.organization_id === profile.organization_id && !remotePermitIds.has(permit.id))
@@ -502,11 +502,11 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             storage_quota_mb: Number(remoteConfig.storage_quota_mb || 500), db_quota_mb: Number(remoteConfig.db_quota_mb || 100),
             created_at: remoteOrg.created_at, updated_at: remoteOrg.updated_at,
           },
-          departments: (deptResult.data || []).map((d: any) => ({
+          departments: departmentsRows.map((d: any) => ({
             id: d.id, organization_id: d.organization_id, code: d.code, name: d.name,
             manager_name: d.manager_name || '', status: d.status, created_at: d.created_at, updated_at: d.updated_at,
           })),
-          locations: (locationResult.data || []).map((l: any) => ({
+          locations: locationsRows.map((l: any) => ({
             id: l.id, organization_id: l.organization_id, code: l.code, name: l.name,
             floor_or_zone: l.floor_or_zone, category: l.category, is_active: l.is_active,
             created_at: l.created_at, updated_at: l.updated_at,
