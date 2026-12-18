@@ -19,7 +19,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({ title, description, acti
           </p>
         )}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2.5 shrink-0">{actions}</div>}
+      {actions && <div className="flex w-full min-w-0 flex-wrap items-center justify-start gap-2.5 sm:w-auto sm:shrink-0 sm:justify-end">{actions}</div>}
     </div>
   );
 };
