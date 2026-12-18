@@ -27,6 +27,7 @@ import type {
 } from '../types/hse';
 import { buildDemoDataset, createEmptyProductionOrganization, DEMO_ORG_ID } from '../services/demoSeed';
 import {
+  clearEnvironmentData,
   clearSyncQueueForOrg,
   detectConflict,
   enqueueSyncOperation,
@@ -548,12 +549,33 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const logout = useCallback(async () => {
     const sb = getSupabaseClient();
-    if (sb && environment === 'production') {
-      await sb.auth.signOut();
-    }
+    const userEnvironment = environment;
+    const organizationId = snapshot.organization.id;
     setCurrentUser(null);
-    await saveMeta(`active_user_${environment}`, null);
-  }, [environment]);
+
+    if (userEnvironment === 'production') {
+      let authSignOutError: unknown = null;
+      if (sb) {
+        try {
+          const { error } = await sb.auth.signOut();
+          if (error) authSignOutError = error;
+        } catch (error) {
+          authSignOutError = error;
+        }
+      }
+
+      // Local privacy cleanup must run even if remote sign-out fails.
+      await clearEnvironmentData('production', organizationId);
+      setSnapshot(createEmptyProductionOrganization());
+      setSyncQueue([]);
+      if (authSignOutError) {
+        throw new Error(authSignOutError instanceof Error ? authSignOutError.message : 'خروج از نشست ابری با خطا مواجه شد؛ اطلاعات محلی پاک‌سازی شدند.');
+      }
+      return;
+    }
+
+    await saveMeta(`active_user_${userEnvironment}`, null);
+  }, [environment, snapshot.organization.id]);
 
   const verifyProductionSetup = useCallback(
     async (orgName: string, adminEmail: string, adminName: string) => {
