@@ -1037,16 +1037,18 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (environment === 'production') {
       const sb = getSupabaseClient();
       if (!sb) throw new Error('اتصال Supabase در دسترس نیست.');
-      const { data, error } = await sb.from('findings').update({
-        status: nextStatus, verified_by: updatedFinding.verified_by, verified_at: updatedFinding.verified_at,
-        status_history: updatedFinding.status_history, updated_by: user.id, updated_at: now,
-      }).eq('id', findingId).eq('organization_id', snapshot.organization.id)
-        .eq('updated_at', target.updated_at).select('id').maybeSingle();
-      if (error) throw new Error(`به‌روزرسانی یافته در سرور ناموفق بود: ${error.message}`);
-      if (!data) throw new Error('یافته در سرور تغییر کرده یا دسترسی کافی ندارید؛ صفحه را تازه‌سازی کنید.');
-      await writeCloudAuditEvent(sb, user, snapshot.organization.id, `تغییر وضعیت یافته به ${nextStatus}`,
-        'finding', findingId, `${target.code}: ${target.status} -> ${nextStatus}`)
-        .catch(() => showToast('warning', 'وضعیت یافته ذخیره شد، اما ثبت رویداد ممیزی ناموفق بود.'));
+      const { data, error } = await sb.rpc('update_finding_status_with_audit', {
+        p_finding_id: findingId,
+        p_expected_updated_at: target.updated_at,
+        p_next_status: nextStatus,
+        p_note: note || 'تغییر وضعیت در گردش کار',
+      });
+      if (error) throw new Error(`به‌روزرسانی یافته و ثبت رویداد ممیزی ناموفق بود: ${error.message}`);
+      if (!data) throw new Error('پاسخ سرور برای به‌روزرسانی یافته خالی بود؛ صفحه را تازه‌سازی کنید.');
+      updatedFinding.status_history = data.status_history || updatedFinding.status_history;
+      updatedFinding.verified_by = data.verified_by || null;
+      updatedFinding.verified_at = data.verified_at || null;
+      updatedFinding.updated_at = data.updated_at || now;
     }
     const nextSnap: HseDatabaseSnapshot = {
       ...snapshot, findings: snapshot.findings.map((f) => (f.id === findingId ? updatedFinding : f)),
