@@ -6,6 +6,22 @@ const STORE_SNAPSHOTS = 'snapshots';
 const STORE_SYNC_QUEUE = 'sync_queue';
 const STORE_META = 'meta';
 
+/**
+ * Medical notes are deliberately excluded from the persistent production cache.
+ * They may remain in the authenticated in-memory snapshot for the current session,
+ * but must be fetched again from the protected cloud table after a reload.
+ */
+export function sanitizeProductionSnapshot(snapshot: HseDatabaseSnapshot): HseDatabaseSnapshot {
+  return {
+    ...snapshot,
+    incidents: snapshot.incidents.map((incident) =>
+      incident.sensitive_notes_restricted
+        ? { ...incident, sensitive_notes_restricted: '' }
+        : incident
+    ),
+  };
+}
+
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {
@@ -34,12 +50,18 @@ function openDb(): Promise<IDBDatabase> {
 export async function loadSnapshotFromIdb(env: AppEnvironment): Promise<HseDatabaseSnapshot | null> {
   try {
     const db = await openDb();
-    return await new Promise((resolve, reject) => {
+    const stored = await new Promise<HseDatabaseSnapshot | null>((resolve, reject) => {
       const tx = db.transaction(STORE_SNAPSHOTS, 'readonly');
       const req = tx.objectStore(STORE_SNAPSHOTS).get(env);
       req.onsuccess = () => resolve(req.result?.snapshot ?? null);
       req.onerror = () => reject(req.error);
     });
+    if (!stored || env !== 'production') return stored;
+
+    const sanitized = sanitizeProductionSnapshot(stored);
+    const hadCachedSensitiveNotes = stored.incidents.some((incident) => Boolean(incident.sensitive_notes_restricted));
+    if (hadCachedSensitiveNotes) await saveSnapshotToIdb(env, sanitized);
+    return sanitized;
   } catch {
     return null;
   }
@@ -50,7 +72,8 @@ export async function saveSnapshotToIdb(env: AppEnvironment, snapshot: HseDataba
     const db = await openDb();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_SNAPSHOTS, 'readwrite');
-      tx.objectStore(STORE_SNAPSHOTS).put({ env, snapshot, saved_at: new Date().toISOString() });
+      const persistedSnapshot = env === 'production' ? sanitizeProductionSnapshot(snapshot) : snapshot;
+      tx.objectStore(STORE_SNAPSHOTS).put({ env, snapshot: persistedSnapshot, saved_at: new Date().toISOString() });
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
