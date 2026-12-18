@@ -224,6 +224,7 @@
   .hse-mobile-header { gap: 0.35rem; padding-inline: 0.5rem; }
   .hse-mobile-header-actions { gap: 0.25rem; }
   .hse-mobile-header .hse-module-title { font-size: 0.75rem; }
+  .hse-mobile-status > span { display: none !important; }
   .hse-mobile-hide-install { display: none !important; }
 }
 
