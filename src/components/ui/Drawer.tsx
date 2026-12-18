@@ -54,7 +54,7 @@ export const Drawer: React.FC<DrawerProps> = ({
         aria-hidden="true"
       />
       <div
-        className={`relative z-10 w-full ${maxWidthClass} bg-white dark:bg-slate-900 h-[100dvh] min-h-0 ${
+        className={`relative z-10 w-full ${maxWidthClass} bg-white dark:bg-slate-900 hse-drawer-panel min-h-0 ${
           isRight
             ? 'border-l border-[#E2E8F0] dark:border-slate-800 hse-drawer-enter-right'
             : 'border-r border-[#E2E8F0] dark:border-slate-800 hse-drawer-enter-left'
