@@ -563,6 +563,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             );
           })}
         </div>
+        <div className="sm:hidden border-t border-[#EDF1F5] dark:border-slate-800 p-3">
+          <PWAInstallButton />
+        </div>
       </Drawer>
 
       {/* Notifications Drawer */}
