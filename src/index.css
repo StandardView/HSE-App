@@ -207,9 +207,17 @@
   border-color: #334155;
 }
 
+.hse-drawer-panel { height: 100vh; }
+.hse-dvh-modal { max-height: 92vh; }
+
 @supports (height: 100dvh) {
   .hse-app-viewport { min-height: 100dvh; }
   .hse-drawer-viewport { height: 100dvh; }
+  .hse-drawer-panel { height: 100dvh; }
+}
+
+@supports (max-height: 92dvh) {
+  .hse-dvh-modal { max-height: 92dvh; }
 }
 
 @media (max-width: 639px) {
