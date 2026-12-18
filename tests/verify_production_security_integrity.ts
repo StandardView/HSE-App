@@ -32,6 +32,8 @@ assert.match(findingAuditMigration, /auth\.uid\(\)/i);
 assert.match(findingAuditMigration, /FOR UPDATE/i);
 assert.match(findingAuditMigration, /INSERT INTO public\.audit_events/i);
 assert.match(findingAuditMigration, /department_manager/i);
+assert.match(context, /rpc\('update_finding_status_with_audit'/);
+assert.doesNotMatch(context, /from\('findings'\)\.update\(\{[\s\S]{0,300}status: nextStatus/);
 
 assert.match(context, /functions\.invoke\('manage-user'/);
 assert.match(context, /rpc\('record_asset_inspection_bundle'/);
