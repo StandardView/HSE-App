@@ -43,7 +43,7 @@ export const Drawer: React.FC<DrawerProps> = ({
 
   return createPortal(
     <div
-      className={`fixed inset-0 z-50 flex ${isRight ? 'justify-start' : 'justify-end'} hse-fade-enter`}
+      className={`hse-drawer-viewport fixed inset-0 z-50 flex ${isRight ? 'justify-start' : 'justify-end'} hse-fade-enter`}
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -54,13 +54,13 @@ export const Drawer: React.FC<DrawerProps> = ({
         aria-hidden="true"
       />
       <div
-        className={`relative z-10 w-full ${maxWidthClass} bg-white dark:bg-slate-900 h-full ${
+        className={`relative z-10 w-full ${maxWidthClass} bg-white dark:bg-slate-900 h-[100dvh] min-h-0 ${
           isRight
             ? 'border-l border-[#E2E8F0] dark:border-slate-800 hse-drawer-enter-right'
             : 'border-r border-[#E2E8F0] dark:border-slate-800 hse-drawer-enter-left'
         } shadow-[0_20px_44px_rgba(20,36,58,0.18)] flex flex-col`}
       >
-        <div className="px-5 py-4 border-b border-[#EDF1F5] dark:border-slate-800 flex items-center justify-between gap-3 bg-[#F8FAFC]/80 dark:bg-slate-900 shrink-0">
+        <div className="px-4 sm:px-5 pt-[calc(1rem+env(safe-area-inset-top,0px))] pb-4 border-b border-[#EDF1F5] dark:border-slate-800 flex items-center justify-between gap-3 bg-[#F8FAFC]/80 dark:bg-slate-900 shrink-0">
           <div className="min-w-0">
             <h2 className="text-sm font-semibold text-[#172033] dark:text-slate-100 truncate">
               {title}
@@ -83,7 +83,7 @@ export const Drawer: React.FC<DrawerProps> = ({
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">{children}</div>
 
         {footer && (
-          <div className="p-4 border-t border-[#EDF1F5] dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-900 shrink-0">
+          <div className="px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] border-t border-[#EDF1F5] dark:border-slate-800 bg-[#F8FAFC] dark:bg-slate-900 shrink-0">
             {footer}
           </div>
         )}
