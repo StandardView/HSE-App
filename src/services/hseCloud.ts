@@ -77,7 +77,7 @@ export interface CloudOperationalData {
   auditEvents: AuditEvent[];
 }
 
-async function fetchAllRows(
+export async function fetchAllRows(
   buildQuery: () => any,
   maxRows = Number.POSITIVE_INFINITY,
   pageSize = 1000
@@ -114,19 +114,19 @@ export async function loadCloudOperationalData(
     fetchAllRows(() => sb.from('inspection_templates').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false }).order('id', { ascending: true })),
     fetchAllRows(() => sb.from('inspection_items').select('*').eq('organization_id', organizationId).order('sort_order', { ascending: true }).order('id', { ascending: true })),
     fetchAllRows(() => sb.from('inspections').select('*').eq('organization_id', organizationId).order('scheduled_date', { ascending: false }).order('id', { ascending: true })),
-    fetchAllRows(() => sb.from('inspection_responses').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false })),
-    fetchAllRows(() => sb.from('findings').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false })),
-    fetchAllRows(() => sb.from('corrective_actions').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false })),
-    fetchAllRows(() => sb.from('risk_assessments').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false })),
+    fetchAllRows(() => sb.from('inspection_responses').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false }).order('id', { ascending: true })),
+    fetchAllRows(() => sb.from('findings').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false }).order('id', { ascending: true })),
+    fetchAllRows(() => sb.from('corrective_actions').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false }).order('id', { ascending: true })),
+    fetchAllRows(() => sb.from('risk_assessments').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false }).order('id', { ascending: true })),
     fetchAllRows(() => sb.from('incidents').select('*').eq('organization_id', organizationId).order('occurred_at', { ascending: false }).order('id', { ascending: true })),
-    fetchAllRows(() => sb.from('notifications').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false })),
+    fetchAllRows(() => sb.from('notifications').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false }).order('id', { ascending: true })),
     ['super_admin', 'hse_manager', 'hse_officer'].includes(role)
-      ? fetchAllRows(() => sb.from('audit_events').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false }), 500)
+      ? fetchAllRows(() => sb.from('audit_events').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false }).order('id', { ascending: true }), 500)
       : Promise.resolve([]),
   ]);
 
   const sensitiveNotesRows = ['super_admin', 'hse_manager', 'hse_officer'].includes(role)
-    ? await fetchAllRows(() => sb.from('incident_sensitive_notes').select('incident_id,medical_notes').eq('organization_id', organizationId))
+    ? await fetchAllRows(() => sb.from('incident_sensitive_notes').select('incident_id,medical_notes').eq('organization_id', organizationId).order('incident_id', { ascending: true }).order('incident_id', { ascending: true }))
     : [];
   const medicalNotesByIncident = new Map<string, string>(
     (sensitiveNotesRows as any[]).map((row) => [row.incident_id, row.medical_notes || ''])
