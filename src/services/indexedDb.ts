@@ -48,110 +48,89 @@ function openDb(): Promise<IDBDatabase> {
 }
 
 export async function loadSnapshotFromIdb(env: AppEnvironment): Promise<HseDatabaseSnapshot | null> {
-  try {
-    const db = await openDb();
-    const stored = await new Promise<HseDatabaseSnapshot | null>((resolve, reject) => {
-      const tx = db.transaction(STORE_SNAPSHOTS, 'readonly');
-      const req = tx.objectStore(STORE_SNAPSHOTS).get(env);
-      req.onsuccess = () => resolve(req.result?.snapshot ?? null);
-      req.onerror = () => reject(req.error);
-    });
-    if (!stored || env !== 'production') return stored;
+  const db = await openDb();
+  const stored = await new Promise<HseDatabaseSnapshot | null>((resolve, reject) => {
+    const tx = db.transaction(STORE_SNAPSHOTS, 'readonly');
+    const req = tx.objectStore(STORE_SNAPSHOTS).get(env);
+    req.onsuccess = () => resolve(req.result?.snapshot ?? null);
+    req.onerror = () => reject(req.error);
+    tx.onabort = () => reject(tx.error || new Error('خواندن Snapshot از IndexedDB لغو شد.'));
+  });
+  if (!stored || env !== 'production') return stored;
 
-    const sanitized = sanitizeProductionSnapshot(stored);
-    const hadCachedSensitiveNotes = stored.incidents.some((incident) => Boolean(incident.sensitive_notes_restricted));
-    if (hadCachedSensitiveNotes) await saveSnapshotToIdb(env, sanitized);
-    return sanitized;
-  } catch {
-    return null;
-  }
+  const sanitized = sanitizeProductionSnapshot(stored);
+  const hadCachedSensitiveNotes = stored.incidents.some((incident) => Boolean(incident.sensitive_notes_restricted));
+  if (hadCachedSensitiveNotes) await saveSnapshotToIdb(env, sanitized);
+  return sanitized;
 }
 
 export async function saveSnapshotToIdb(env: AppEnvironment, snapshot: HseDatabaseSnapshot): Promise<void> {
-  try {
-    const db = await openDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_SNAPSHOTS, 'readwrite');
-      const persistedSnapshot = env === 'production' ? sanitizeProductionSnapshot(snapshot) : snapshot;
-      tx.objectStore(STORE_SNAPSHOTS).put({ env, snapshot: persistedSnapshot, saved_at: new Date().toISOString() });
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-  } catch {
-    // fallback silently in constrained environments
-  }
+  const db = await openDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE_SNAPSHOTS, 'readwrite');
+    const persistedSnapshot = env === 'production' ? sanitizeProductionSnapshot(snapshot) : snapshot;
+    tx.objectStore(STORE_SNAPSHOTS).put({ env, snapshot: persistedSnapshot, saved_at: new Date().toISOString() });
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error('ذخیره Snapshot در IndexedDB لغو شد.'));
+  });
 }
 
 export async function loadSyncQueue(orgId: string): Promise<SyncQueueItem[]> {
-  try {
-    const db = await openDb();
-    return await new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_SYNC_QUEUE, 'readonly');
-      const idx = tx.objectStore(STORE_SYNC_QUEUE).index('by_org');
-      const req = idx.getAll(orgId);
-      req.onsuccess = () => {
-        const items = (req.result || []) as SyncQueueItem[];
-        items.sort((a, b) => b.created_at.localeCompare(a.created_at));
-        resolve(items);
-      };
-      req.onerror = () => reject(req.error);
-    });
-  } catch {
-    return [];
-  }
+  const db = await openDb();
+  return await new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_SYNC_QUEUE, 'readonly');
+    const idx = tx.objectStore(STORE_SYNC_QUEUE).index('by_org');
+    const req = idx.getAll(orgId);
+    req.onsuccess = () => {
+      const items = (req.result || []) as SyncQueueItem[];
+      items.sort((a, b) => b.created_at.localeCompare(a.created_at));
+      resolve(items);
+    };
+    req.onerror = () => reject(req.error);
+    tx.onabort = () => reject(tx.error || new Error('خواندن صف همگام‌سازی از IndexedDB لغو شد.'));
+  });
 }
 
 // Idempotent enqueue: unique operation_id prevents duplicate submissions
 export async function enqueueSyncOperation(item: SyncQueueItem): Promise<void> {
-  try {
-    const db = await openDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_SYNC_QUEUE, 'readwrite');
-      const store = tx.objectStore(STORE_SYNC_QUEUE);
-      const checkReq = store.get(item.operation_id);
-      checkReq.onsuccess = () => {
-        if (!checkReq.result) {
-          store.put(item);
-        }
-      };
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-  } catch {
-    // ignore in unsupported env
-  }
+  const db = await openDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE_SYNC_QUEUE, 'readwrite');
+    const store = tx.objectStore(STORE_SYNC_QUEUE);
+    const checkReq = store.get(item.operation_id);
+    checkReq.onsuccess = () => {
+      if (!checkReq.result) store.put(item);
+    };
+    checkReq.onerror = () => tx.abort();
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error('ثبت عملیات در صف همگام‌سازی لغو شد.'));
+  });
 }
 
 export async function updateSyncOperation(item: SyncQueueItem): Promise<void> {
-  try {
-    const db = await openDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_SYNC_QUEUE, 'readwrite');
-      tx.objectStore(STORE_SYNC_QUEUE).put(item);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-  } catch {
-    // ignore
-  }
+  const db = await openDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE_SYNC_QUEUE, 'readwrite');
+    tx.objectStore(STORE_SYNC_QUEUE).put(item);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error('به‌روزرسانی صف همگام‌سازی لغو شد.'));
+  });
 }
 
 export async function clearSyncQueueForOrg(orgId: string): Promise<void> {
-  try {
-    const db = await openDb();
-    const existing = await loadSyncQueue(orgId);
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_SYNC_QUEUE, 'readwrite');
-      const store = tx.objectStore(STORE_SYNC_QUEUE);
-      for (const item of existing) {
-        store.delete(item.operation_id);
-      }
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-  } catch {
-    // ignore
-  }
+  const db = await openDb();
+  const existing = await loadSyncQueue(orgId);
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE_SYNC_QUEUE, 'readwrite');
+    const store = tx.objectStore(STORE_SYNC_QUEUE);
+    for (const item of existing) store.delete(item.operation_id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error('پاک‌سازی صف همگام‌سازی لغو شد.'));
+  });
 }
 
 export async function saveMeta(key: string, value: unknown): Promise<void> {
