@@ -76,6 +76,34 @@ export async function saveSnapshotToIdb(env: AppEnvironment, snapshot: HseDataba
   });
 }
 
+/**
+ * Remove all browser-persisted operational data for one environment on logout.
+ * Production snapshots can contain employee and incident data; the pending queue
+ * is scoped to the authenticated organization and must not survive that session.
+ */
+export async function clearEnvironmentData(env: AppEnvironment, organizationId: string): Promise<void> {
+  const db = await openDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction([STORE_SNAPSHOTS, STORE_SYNC_QUEUE, STORE_META], 'readwrite');
+    tx.objectStore(STORE_SNAPSHOTS).delete(env);
+    tx.objectStore(STORE_META).delete(`active_user_${env}`);
+
+    const queueStore = tx.objectStore(STORE_SYNC_QUEUE);
+    const cursorRequest = queueStore.openCursor();
+    cursorRequest.onsuccess = () => {
+      const cursor = cursorRequest.result;
+      if (!cursor) return;
+      if ((cursor.value as SyncQueueItem).organization_id === organizationId) cursor.delete();
+      cursor.continue();
+    };
+    cursorRequest.onerror = () => tx.abort();
+
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error('پاک‌سازی اطلاعات محلی هنگام خروج ناموفق بود.'));
+  });
+}
+
 export async function loadSyncQueue(orgId: string): Promise<SyncQueueItem[]> {
   const db = await openDb();
   return await new Promise((resolve, reject) => {
