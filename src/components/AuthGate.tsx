@@ -36,14 +36,14 @@ export const AuthGate: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F4F7FB] dark:bg-slate-950 flex flex-col justify-between p-4 sm:p-8">
-      <header className="max-w-4xl w-full mx-auto flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
+    <div className="hse-app-viewport min-h-screen bg-[#F4F7FB] dark:bg-slate-950 flex flex-col justify-between p-3 sm:p-8">
+      <header className="max-w-4xl w-full mx-auto flex items-center justify-between gap-2 sm:gap-4">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <div className="w-10 h-10 rounded-xl bg-[#14243A] dark:bg-slate-800 flex items-center justify-center text-white border border-slate-800 shadow-xs">
             <ShieldCheck className="w-5 h-5 text-blue-400" />
           </div>
-          <div>
-            <span className="text-base font-bold text-[#14243A] dark:text-slate-100 whitespace-nowrap block">
+          <div className="min-w-0">
+            <span className="text-sm sm:text-base font-bold text-[#14243A] dark:text-slate-100 whitespace-normal leading-snug block">
               سامانه مدیریت HSE هتل آراز
             </span>
             <span className="text-xs text-[#64748B] dark:text-slate-400">
@@ -55,7 +55,7 @@ export const AuthGate: React.FC = () => {
           <button
             type="button"
             onClick={toggleTheme}
-            className="p-2.5 rounded-lg border border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 text-[#475569] dark:text-slate-300 hover:bg-[#F8FAFC] dark:hover:bg-slate-800 transition-colors min-w-[40px] min-h-[40px] flex items-center justify-center"
+            className="p-2.5 rounded-lg border border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 text-[#475569] dark:text-slate-300 hover:bg-[#F8FAFC] dark:hover:bg-slate-800 transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center shrink-0"
             aria-label="تغییر پوسته"
           >
             {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
