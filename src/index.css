@@ -34,6 +34,7 @@
   --hse-shadow-card-hover: 0 4px 12px rgba(20, 36, 58, 0.07);
   --hse-shadow-dropdown: 0 8px 24px rgba(20, 36, 58, 0.09);
   --hse-shadow-modal: 0 20px 44px rgba(20, 36, 58, 0.16);
+  --hse-safe-area-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 .dark {
@@ -63,7 +64,10 @@
     background-color: var(--hse-bg);
     color: var(--hse-text);
     line-height: 1.65;
+    overflow-x: clip;
   }
+
+  #root { min-height: 100dvh; }
 
   *,
   *::before,
@@ -201,6 +205,26 @@
 
 .dark .hse-card-interactive:hover {
   border-color: #334155;
+}
+
+@supports (height: 100dvh) {
+  .hse-app-viewport { min-height: 100dvh; }
+  .hse-drawer-viewport { height: 100dvh; }
+}
+
+@media (max-width: 639px) {
+  .hse-mobile-touch button,
+  .hse-mobile-touch [role='button'],
+  .hse-mobile-touch input:not([type='checkbox']):not([type='radio']),
+  .hse-mobile-touch select,
+  .hse-mobile-touch textarea { min-height: 44px; }
+}
+
+@media (max-width: 380px) {
+  .hse-mobile-header { gap: 0.35rem; padding-inline: 0.5rem; }
+  .hse-mobile-header-actions { gap: 0.25rem; }
+  .hse-mobile-header .hse-module-title { font-size: 0.75rem; }
+  .hse-mobile-hide-install { display: none !important; }
 }
 
 /* Print / Local PDF Export Styles (Persian RTL A4) */
