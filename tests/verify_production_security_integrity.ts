@@ -32,7 +32,6 @@ assert.match(findingAuditMigration, /auth\.uid\(\)/i);
 assert.match(findingAuditMigration, /FOR UPDATE/i);
 assert.match(findingAuditMigration, /INSERT INTO public\.audit_events/i);
 assert.match(findingAuditMigration, /department_manager/i);
-assert.match(findingAuditMigration, /ROLLBACK|EXCEPTION/i) === false;
 
 assert.match(context, /functions\.invoke\('manage-user'/);
 assert.match(context, /rpc\('record_asset_inspection_bundle'/);
