@@ -64,6 +64,8 @@ export const ExtinguisherInstructionsModule: React.FC = () => {
   const [newUrl, setNewUrl] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingUrl, setEditingUrl] = useState('');
 
   useEffect(() => {
     try {
@@ -142,9 +144,37 @@ export const ExtinguisherInstructionsModule: React.FC = () => {
     setSuccess('نوع کپسول اضافه شد و QR Code آن آماده می‌شود.');
   };
 
+  const startEditingUrl = (item: InstructionType) => {
+    setEditingId(item.id);
+    setEditingUrl(item.url);
+    setError('');
+    setSuccess('');
+  };
+
+  const saveEditedUrl = (item: InstructionType) => {
+    setError('');
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(editingUrl.trim());
+    } catch {
+      setError('لینک واردشده معتبر نیست.');
+      return;
+    }
+    if (parsedUrl.protocol !== 'https:') {
+      setError('لینک باید با https:// شروع شود.');
+      return;
+    }
+    setInstructionTypes((prev) => prev.map((entry) => entry.id === item.id ? { ...entry, url: parsedUrl.toString() } : entry));
+    setEditingId(null);
+    setEditingUrl('');
+    setSuccess('لینک دستورالعمل به‌روزرسانی شد و QR Code جدید ساخته می‌شود.');
+  };
+
   const removeInstructionType = (item: InstructionType) => {
     if (item.locked) return;
+    if (!window.confirm(`نوع «${item.name}» و QR آن حذف شود؟`)) return;
     setInstructionTypes((prev) => prev.filter((entry) => entry.id !== item.id));
+    if (editingId === item.id) { setEditingId(null); setEditingUrl(''); }
     setSelectedIds((prev) => {
       const next = new Set(prev);
       next.delete(item.id);
@@ -276,8 +306,20 @@ export const ExtinguisherInstructionsModule: React.FC = () => {
           ${pageMarkup}
           <script>
             window.onload = async () => {
-              try { await document.fonts.ready; } catch (error) {}
-              setTimeout(() => window.print(), 250);
+              const fontStylesheet = document.getElementById('print-font-stylesheet');
+              if (fontStylesheet && !fontStylesheet.sheet) {
+                await new Promise((resolve) => {
+                  fontStylesheet.addEventListener('load', resolve, { once: true });
+                  fontStylesheet.addEventListener('error', resolve, { once: true });
+                  setTimeout(resolve, 5000);
+                });
+              }
+              try {
+                await document.fonts.load('400 10pt Vazirmatn');
+                await document.fonts.load('700 10pt Vazirmatn');
+                await document.fonts.ready;
+              } catch (error) {}
+              setTimeout(() => window.print(), 300);
             };
           </script>
         </body>
@@ -361,9 +403,23 @@ export const ExtinguisherInstructionsModule: React.FC = () => {
                     </button>
                   )}
                 </div>
-                <a href={item.url} target="_blank" rel="noreferrer" className="text-xs text-[#2563EB] dark:text-blue-400 break-all hover:underline inline-flex items-center gap-1" dir="ltr">
-                  <span>{item.url}</span><ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                </a>
+                {editingId === item.id ? (
+                  <div className="space-y-2">
+                    <input type="url" value={editingUrl} onChange={(event) => setEditingUrl(event.target.value)} dir="ltr" aria-label="لینک جدید دستورالعمل"
+                      className="w-full rounded-md border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs text-left text-[#172033] dark:text-slate-100" />
+                    <div className="flex gap-2">
+                      <button type="button" onClick={() => saveEditedUrl(item)} className="rounded-md bg-[#2563EB] px-3 py-1.5 text-xs text-white">ذخیره لینک</button>
+                      <button type="button" onClick={() => { setEditingId(null); setEditingUrl(''); }} className="rounded-md border border-[#CBD5E1] dark:border-slate-700 px-3 py-1.5 text-xs">انصراف</button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-1">
+                    <a href={item.url} target="_blank" rel="noreferrer" className="text-xs text-[#2563EB] dark:text-blue-400 break-all hover:underline inline-flex items-center gap-1" dir="ltr">
+                      <span>{item.url}</span><ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                    </a>
+                    <button type="button" onClick={() => startEditingUrl(item)} className="block text-[11px] text-[#2563EB] dark:text-blue-400 hover:underline">تغییر لینک دستورالعمل</button>
+                  </div>
+                )}
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <label className="text-xs text-[#475569] dark:text-slate-300" htmlFor={`qty-${item.id}`}>تعداد چاپ:</label>
                   <input id={`qty-${item.id}`} type="number" min={1} max={120} value={quantities[item.id] ?? 12}
