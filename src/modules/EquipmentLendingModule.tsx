@@ -174,7 +174,7 @@ export const EquipmentLendingModule: React.FC = () => {
   };
 
   const issueEquipment = async () => {
-    const cleanId=digits(nationalId).replace(/[\\s-]/g,'');
+    const cleanId=digits(nationalId).replace(/[\s-]/g,'');
     let cleanMobile=digits(mobile).replace(/[^0-9]/g,'');
     // Accept common Iranian mobile formats: 09..., 9..., 98..., +98..., and 0098...
     if(cleanMobile.startsWith('0098')) cleanMobile='0'+cleanMobile.slice(4);
@@ -182,15 +182,15 @@ export const EquipmentLendingModule: React.FC = () => {
     else if(cleanMobile.startsWith('9') && cleanMobile.length===10) cleanMobile='0'+cleanMobile;
     const items=issueLines
       .map(x=>({...x,quantity:digits(x.quantity).trim()}))
-      .filter(x=>x.equipment_id && /^\\d+$/.test(x.quantity) && Number(x.quantity)>0);
+      .filter(x=>x.equipment_id && /^\d+$/.test(x.quantity) && Number(x.quantity)>0);
 
     if(!recipientName.trim()){
       showToast('error','نام و نام خانوادگی دریافت‌کننده را وارد کنید.');return;
     }
-    if(!/^\\d{10}$/.test(cleanId)){
+    if(!/^\d{10}$/.test(cleanId)){
       showToast('error','کد ملی باید دقیقاً ۱۰ رقم باشد. فاصله و خط تیره را حذف کنید.');return;
     }
-    if(!/^09\\d{9}$/.test(cleanMobile)){
+    if(!/^09\d{9}$/.test(cleanMobile)){
       showToast('error','شماره موبایل معتبر وارد کنید؛ برای مثال 09123456789.');return;
     }
     if(recipientType==='contractor'&&!company.trim()){
