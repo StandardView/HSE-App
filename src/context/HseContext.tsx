@@ -356,11 +356,35 @@ export const HseProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           const found = resolved.users.find((u) => u.id === savedUserId) || resolved.users[1] || null;
           setCurrentUser(found);
         } else {
-          // A locally cached production profile is never proof of cloud authentication.
-          const found = getSupabaseClient()
-            ? null
-            : resolved.users.find((u) => u.id === savedUserId) || null;
-          setCurrentUser(found);
+          // Restore the production identity only when Supabase confirms a valid session.
+          // A page reload (including a PWA auto-update) must not force an authenticated
+          // user back to the login screen.
+          const sb = getSupabaseClient();
+          if (sb) {
+            const { data: sessionData, error: sessionError } = await sb.auth.getSession();
+            if (sessionError) throw sessionError;
+
+            const authUserId = sessionData.session?.user?.id;
+            if (!authUserId) {
+              setCurrentUser(null);
+            } else {
+              const { data: cloudProfile, error: cloudProfileError } = await sb
+                .from('profiles')
+                .select('id, status')
+                .eq('auth_user_id', authUserId)
+                .eq('status', 'active')
+                .maybeSingle();
+
+              if (cloudProfileError) throw cloudProfileError;
+              const found = cloudProfile
+                ? resolved.users.find((u) => u.id === cloudProfile.id && u.status === 'active') || null
+                : null;
+              setCurrentUser(found);
+            }
+          } else {
+            const found = resolved.users.find((u) => u.id === savedUserId) || null;
+            setCurrentUser(found);
+          }
         }
       } catch (error) {
         if (active) {
