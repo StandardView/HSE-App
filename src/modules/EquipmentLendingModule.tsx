@@ -174,10 +174,30 @@ export const EquipmentLendingModule: React.FC = () => {
   };
 
   const issueEquipment = async () => {
-    const cleanId=digits(nationalId); const cleanMobile=digits(mobile);
-    const items=issueLines.filter(x=>x.equipment_id && Number(digits(x.quantity))>0);
-    if(!recipientName.trim() || !/^\d{10}$/.test(cleanId) || !/^\d{10,15}$/.test(cleanMobile) || !items.length || (recipientType==='contractor'&&!company.trim())){
-      showToast('error','اطلاعات دریافت‌کننده و حداقل یک قلم تجهیزات را کامل کنید.');return;
+    const cleanId=digits(nationalId).replace(/[\\s-]/g,'');
+    let cleanMobile=digits(mobile).replace(/[^0-9]/g,'');
+    // Accept common Iranian mobile formats: 09..., 9..., 98..., +98..., and 0098...
+    if(cleanMobile.startsWith('0098')) cleanMobile='0'+cleanMobile.slice(4);
+    else if(cleanMobile.startsWith('98') && cleanMobile.length===12) cleanMobile='0'+cleanMobile.slice(2);
+    else if(cleanMobile.startsWith('9') && cleanMobile.length===10) cleanMobile='0'+cleanMobile;
+    const items=issueLines
+      .map(x=>({...x,quantity:digits(x.quantity).trim()}))
+      .filter(x=>x.equipment_id && /^\\d+$/.test(x.quantity) && Number(x.quantity)>0);
+
+    if(!recipientName.trim()){
+      showToast('error','نام و نام خانوادگی دریافت‌کننده را وارد کنید.');return;
+    }
+    if(!/^\\d{10}$/.test(cleanId)){
+      showToast('error','کد ملی باید دقیقاً ۱۰ رقم باشد. فاصله و خط تیره را حذف کنید.');return;
+    }
+    if(!/^09\\d{9}$/.test(cleanMobile)){
+      showToast('error','شماره موبایل معتبر وارد کنید؛ برای مثال 09123456789.');return;
+    }
+    if(recipientType==='contractor'&&!company.trim()){
+      showToast('error','نام شرکت پیمانکار را وارد کنید.');return;
+    }
+    if(!items.length){
+      showToast('error','حداقل یک قلم تجهیز را انتخاب کنید و تعداد آن را به‌صورت عدد صحیح بزرگ‌تر از صفر وارد کنید.');return;
     }
     if(!issueSignature){showToast('error','امضای دریافت‌کننده برای ثبت تحویل الزامی است.');return;}
     setSaving(true);
