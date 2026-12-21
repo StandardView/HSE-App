@@ -11,10 +11,25 @@ type InstructionType = {
 };
 
 const STORAGE_KEY = 'araz-extinguisher-instruction-qr-v1';
+const EXTINGUISHER_TYPE_OPTIONS = [
+  'کپسول آب (Water)',
+  'کپسول آب و گاز (Water Mist)',
+  'کپسول فوم (Foam – AFFF)',
+  'کپسول پودر و گاز (ABC)',
+  'کپسول پودر خشک (BC)',
+  'کپسول دی‌اکسید کربن (CO₂)',
+  'کپسول مواد شیمیایی تر (Wet Chemical)',
+  'کپسول پودر کلاس D (فلزات قابل اشتعال)',
+  'کپسول گاز پاک (Clean Agent)',
+  'کپسول هالون (Halon)',
+  'کپسول پودر گرافیتی (Graphite Powder)',
+  'کپسول پودر سدیم کلرید (Sodium Chloride)',
+] as const;
+
 const DEFAULT_TYPES: InstructionType[] = [
   {
     id: 'abc',
-    name: 'کپسول آتش‌نشانی ABC',
+    name: 'کپسول پودر و گاز (ABC)',
     url: 'https://drive.google.com/file/d/1cu0dJT3ylXkuPJWexQggOwv6UXjVk8YB/view?usp=sharing',
     locked: true,
   },
@@ -34,7 +49,7 @@ const readSavedTypes = (): InstructionType[] => {
         typeof item.url === 'string'
     );
     const abc = saved.find((item) => item.id === 'abc');
-    return [abc ? { ...DEFAULT_TYPES[0], ...abc, locked: true } : DEFAULT_TYPES[0], ...saved.filter((item) => item.id !== 'abc')];
+    return [abc ? { ...DEFAULT_TYPES[0], ...abc, name: DEFAULT_TYPES[0].name, locked: true } : DEFAULT_TYPES[0], ...saved.filter((item) => item.id !== 'abc')];
   } catch {
     return DEFAULT_TYPES;
   }
@@ -281,8 +296,11 @@ export const ExtinguisherInstructionsModule: React.FC = () => {
         <form onSubmit={addInstructionType} className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div>
             <label htmlFor="extinguisher-name" className="block text-xs font-medium text-[#475569] dark:text-slate-300 mb-1.5">نام نوع کپسول</label>
-            <input id="extinguisher-name" value={newName} onChange={(event) => setNewName(event.target.value)} placeholder="مثلاً کپسول CO₂" required
-              className="w-full rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2.5 text-sm text-[#172033] dark:text-slate-100 outline-none focus:border-[#2563EB]" />
+            <select id="extinguisher-name" value={newName} onChange={(event) => setNewName(event.target.value)} required
+              className="w-full rounded-lg border border-[#CBD5E1] dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2.5 text-sm text-[#172033] dark:text-slate-100 outline-none focus:border-[#2563EB]">
+              <option value="" disabled>نوع کپسول را انتخاب کنید</option>
+              {EXTINGUISHER_TYPE_OPTIONS.map((type) => <option key={type} value={type}>{type}</option>)}
+            </select>
           </div>
           <div>
             <label htmlFor="extinguisher-url" className="block text-xs font-medium text-[#475569] dark:text-slate-300 mb-1.5">لینک عمومی دستورالعمل</label>
