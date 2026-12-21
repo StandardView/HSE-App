@@ -7,7 +7,6 @@ type InstructionType = {
   id: string;
   name: string;
   url: string;
-  locked?: boolean;
 };
 
 const STORAGE_KEY = 'araz-extinguisher-instruction-qr-v1';
@@ -31,7 +30,6 @@ const DEFAULT_TYPES: InstructionType[] = [
     id: 'abc',
     name: 'کپسول پودر و گاز (ABC)',
     url: 'https://drive.google.com/file/d/1cu0dJT3ylXkuPJWexQggOwv6UXjVk8YB/view?usp=sharing',
-    locked: true,
   },
 ];
 
@@ -49,7 +47,8 @@ const readSavedTypes = (): InstructionType[] => {
         typeof item.url === 'string'
     );
     const abc = saved.find((item) => item.id === 'abc');
-    return [abc ? { ...DEFAULT_TYPES[0], ...abc, name: DEFAULT_TYPES[0].name, locked: true } : DEFAULT_TYPES[0], ...saved.filter((item) => item.id !== 'abc')];
+    // Do not recreate ABC if the user has explicitly removed it.
+    return abc ? [{ ...DEFAULT_TYPES[0], ...abc, name: DEFAULT_TYPES[0].name }, ...saved.filter((item) => item.id !== 'abc')] : saved;
   } catch {
     return DEFAULT_TYPES;
   }
@@ -171,7 +170,6 @@ export const ExtinguisherInstructionsModule: React.FC = () => {
   };
 
   const removeInstructionType = (item: InstructionType) => {
-    if (item.locked) return;
     if (!window.confirm(`نوع «${item.name}» و QR آن حذف شود؟`)) return;
     setInstructionTypes((prev) => prev.filter((entry) => entry.id !== item.id));
     if (editingId === item.id) { setEditingId(null); setEditingUrl(''); }
@@ -196,15 +194,75 @@ export const ExtinguisherInstructionsModule: React.FC = () => {
     });
   };
 
-  const downloadQr = (item: InstructionType) => {
-    const dataUrl = qrImages[item.id];
-    if (!dataUrl) return;
-    const link = document.createElement('a');
-    link.href = dataUrl;
-    link.download = `${item.id}-instruction-QR.png`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
+  const downloadQr = async (item: InstructionType) => {
+    try {
+      const qr = QRCode.create(item.url, { errorCorrectionLevel: 'H' });
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Canvas is unavailable');
+
+      canvas.width = 1200;
+      canvas.height = 1420;
+      const qrArea = 1000;
+      const quietZone = 4;
+      const moduleCount = qr.modules.size;
+      const moduleSize = qrArea / (moduleCount + quietZone * 2);
+      const qrOffsetX = (canvas.width - qrArea) / 2;
+      const qrOffsetY = 40;
+
+      // The canvas is not filled, so its background remains transparent.
+      ctx.fillStyle = '#14243A';
+      for (let row = 0; row < moduleCount; row += 1) {
+        for (let col = 0; col < moduleCount; col += 1) {
+          if (qr.modules.get(row, col)) {
+            const x = qrOffsetX + (col + quietZone) * moduleSize;
+            const y = qrOffsetY + (row + quietZone) * moduleSize;
+            ctx.fillRect(x, y, Math.ceil(moduleSize), Math.ceil(moduleSize));
+          }
+        }
+      }
+
+      if (document.fonts?.load) {
+        await document.fonts.load('700 46px Vazirmatn');
+        await document.fonts.load('400 32px Vazirmatn');
+      }
+      ctx.direction = 'rtl';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#14243A';
+      ctx.font = '700 46px Vazirmatn, sans-serif';
+
+      const maxTextWidth = 1120;
+      const words = item.name.split(/\s+/);
+      const lines: string[] = [];
+      let line = '';
+      for (const word of words) {
+        const candidate = line ? `${line} ${word}` : word;
+        if (line && ctx.measureText(candidate).width > maxTextWidth) {
+          lines.push(line);
+          line = word;
+        } else {
+          line = candidate;
+        }
+      }
+      if (line) lines.push(line);
+
+      let textY = 1110;
+      for (const nameLine of lines) {
+        ctx.fillText(nameLine, canvas.width / 2, textY, maxTextWidth);
+        textY += 58;
+      }
+      ctx.font = '400 32px Vazirmatn, sans-serif';
+      ctx.fillText('برای مشاهده دستورالعمل اسکن کنید', canvas.width / 2, textY + 12, maxTextWidth);
+
+      const link = document.createElement('a');
+      link.href = canvas.toDataURL('image/png');
+      link.download = `${item.id}-instruction-QR.png`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    } catch {
+      setError('ساخت فایل PNG ناموفق بود. صفحه را دوباره بارگذاری و مجدداً تلاش کنید.');
+    }
   };
 
   const printSelectedLabels = () => {
@@ -388,7 +446,7 @@ export const ExtinguisherInstructionsModule: React.FC = () => {
             <article key={item.id} className="rounded-xl border border-[#E2E8F0] dark:border-slate-700 p-3 sm:p-4 grid grid-cols-1 sm:grid-cols-[auto_112px_minmax(0,1fr)] gap-4 items-center">
               <div className="flex sm:flex-col items-center justify-between sm:justify-center gap-3">
                 <input type="checkbox" checked={selectedIds.has(item.id)} onChange={() => toggleSelected(item.id)} aria-label={`انتخاب ${item.name} برای چاپ`} className="w-4 h-4 accent-[#2563EB]" />
-                {item.locked && <span className="text-[10px] rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 px-2 py-1">پیش‌فرض</span>}
+                {item.id === 'abc' && <span className="text-[10px] rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 px-2 py-1">پیش‌فرض</span>}
               </div>
               <div className="bg-white rounded-lg border border-[#E2E8F0] p-2 flex flex-col items-center">
                 {qrImages[item.id] ? <img src={qrImages[item.id]} alt={`QR ${item.name}`} className="w-24 h-24 object-contain" /> : <div className="w-24 h-24 flex items-center justify-center text-[10px] text-slate-500">در حال تولید...</div>}
@@ -397,11 +455,9 @@ export const ExtinguisherInstructionsModule: React.FC = () => {
               <div className="min-w-0 space-y-2">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <h4 className="text-sm font-semibold text-[#172033] dark:text-slate-100">{item.name}</h4>
-                  {!item.locked && (
-                    <button type="button" onClick={() => removeInstructionType(item)} className="inline-flex items-center gap-1 text-[11px] text-red-600 hover:text-red-700">
-                      <Trash2 className="w-3.5 h-3.5" /> حذف
-                    </button>
-                  )}
+                  <button type="button" onClick={() => removeInstructionType(item)} className="inline-flex items-center gap-1 text-[11px] text-red-600 hover:text-red-700">
+                    <Trash2 className="w-3.5 h-3.5" /> حذف
+                  </button>
                 </div>
                 {editingId === item.id ? (
                   <div className="space-y-2">
