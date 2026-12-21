@@ -6,6 +6,7 @@ import {
   ChartNoAxesCombined,
   CheckCircle2,
   ChevronLeft,
+  ChevronDown,
   ClipboardCheck,
   FileCheck,
   HardDrive,
@@ -15,6 +16,7 @@ import {
   Moon,
   Package,
   PackageCheck,
+  QrCode,
   PanelRightClose,
   PanelRightOpen,
   PieChart,
@@ -82,12 +84,13 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [assetsSubmenuOpen, setAssetsSubmenuOpen] = useState(activeRoute === 'assets' || activeRoute === 'extinguisher-instructions');
 
   const pendingSyncCount = syncQueue.filter((q) => q.status === 'pending_sync').length;
   const failedSyncCount = syncQueue.filter((q) => q.status === 'sync_failed').length;
   const unreadNotifs = snapshot.notifications.filter((n) => !n.is_read).length;
 
-  const activeNav = NAV_ITEMS.find((n) => n.id === activeRoute) || NAV_ITEMS[0];
+  const activeNav = NAV_ITEMS.find((n) => n.id === activeRoute) || (activeRoute === 'extinguisher-instructions' ? { label: 'QR دستورالعمل کپسول‌ها' } : NAV_ITEMS[0]);
 
   const handleRoute = (id: ModuleRoute) => {
     setActiveRoute(id);
@@ -169,36 +172,64 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         <nav className="flex-1 p-2.5 space-y-1 overflow-y-auto overflow-x-hidden" aria-label="منوی اصلی">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
-            const active = activeRoute === item.id;
+            const active = activeRoute === item.id || (item.id === 'assets' && activeRoute === 'extinguisher-instructions');
+            if (item.id === 'assets') {
+              return (
+                <React.Fragment key={item.id}>
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (sidebarCollapsed) {
+                            setSidebarCollapsed(false);
+                            setAssetsSubmenuOpen(true);
+                            setActiveRoute('assets');
+                          } else {
+                            setActiveRoute('assets');
+                            setAssetsSubmenuOpen((open) => !open);
+                          }
+                        }}
+                        aria-expanded={assetsSubmenuOpen}
+                        className={`relative flex-1 min-w-0 flex items-center ${sidebarCollapsed ? 'justify-center px-2' : 'gap-3 px-3.5'} py-2.5 rounded-lg text-[13px] transition-colors duration-150 text-right min-h-[42px] cursor-pointer ${active ? "bg-[#EFF6FF] dark:bg-blue-950/50 text-[#14243A] dark:text-blue-100 font-semibold before:content-[''] before:absolute before:inset-y-2 before:right-0 before:w-[3px] before:rounded-l-full before:bg-[#2563EB]" : 'text-[#475569] dark:text-slate-400 font-medium hover:bg-[#F8FAFC] dark:hover:bg-slate-800/70 hover:text-[#172033] dark:hover:text-slate-100'}`}
+                      >
+                        <Icon className={`w-5 h-5 shrink-0 ${active ? 'text-[#2563EB] dark:text-blue-400' : 'text-[#64748B] dark:text-slate-400'}`} />
+                        {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                      </button>
+                      {!sidebarCollapsed && (
+                        <button type="button" onClick={() => setAssetsSubmenuOpen((open) => !open)} aria-label="باز و بسته کردن زیرمنوی تجهیزات" aria-expanded={assetsSubmenuOpen}
+                          className="p-2 rounded-md text-[#64748B] dark:text-slate-400 hover:bg-[#F8FAFC] dark:hover:bg-slate-800">
+                          <ChevronDown className={`w-4 h-4 transition-transform ${assetsSubmenuOpen ? 'rotate-180' : ''}`} />
+                        </button>
+                      )}
+                    </div>
+                    {!sidebarCollapsed && assetsSubmenuOpen && (
+                      <div className="mr-5 pr-3 border-r border-[#D8E2EF] dark:border-slate-700 space-y-1">
+                        <button type="button" onClick={() => handleRoute('extinguisher-instructions')} aria-current={activeRoute === 'extinguisher-instructions' ? 'page' : undefined}
+                          className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs text-right min-h-[38px] transition-colors ${activeRoute === 'extinguisher-instructions' ? 'bg-[#EFF6FF] dark:bg-blue-950/50 text-[#1D4ED8] dark:text-blue-300 font-semibold' : 'text-[#475569] dark:text-slate-400 hover:bg-[#F8FAFC] dark:hover:bg-slate-800/70'}`}>
+                          <QrCode className="w-4 h-4 shrink-0" />
+                          <span>QR دستورالعمل کپسول‌ها</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </React.Fragment>
+              );
+            }
             const buttonEl = (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => handleRoute(item.id)}
                 aria-current={active ? 'page' : undefined}
-                className={`relative w-full flex items-center ${
-                  sidebarCollapsed ? 'justify-center px-2' : 'gap-3 px-3.5'
-                } py-2.5 rounded-lg text-[13px] transition-colors duration-150 text-right min-h-[42px] cursor-pointer ${
-                  active
-                    ? "bg-[#EFF6FF] dark:bg-blue-950/50 text-[#14243A] dark:text-blue-100 font-semibold before:content-[''] before:absolute before:inset-y-2 before:right-0 before:w-[3px] before:rounded-l-full before:bg-[#2563EB]"
-                    : 'text-[#475569] dark:text-slate-400 font-medium hover:bg-[#F8FAFC] dark:hover:bg-slate-800/70 hover:text-[#172033] dark:hover:text-slate-100'
-                }`}
+                className={`relative w-full flex items-center ${sidebarCollapsed ? 'justify-center px-2' : 'gap-3 px-3.5'} py-2.5 rounded-lg text-[13px] transition-colors duration-150 text-right min-h-[42px] cursor-pointer ${active ? "bg-[#EFF6FF] dark:bg-blue-950/50 text-[#14243A] dark:text-blue-100 font-semibold before:content-[''] before:absolute before:inset-y-2 before:right-0 before:w-[3px] before:rounded-l-full before:bg-[#2563EB]" : 'text-[#475569] dark:text-slate-400 font-medium hover:bg-[#F8FAFC] dark:hover:bg-slate-800/70 hover:text-[#172033] dark:hover:text-slate-100'}`}
               >
-                <Icon
-                  className={`w-5 h-5 shrink-0 transition-colors ${
-                    active ? 'text-[#2563EB] dark:text-blue-400' : 'text-[#64748B] dark:text-slate-400'
-                  }`}
-                />
+                <Icon className={`w-5 h-5 shrink-0 transition-colors ${active ? 'text-[#2563EB] dark:text-blue-400' : 'text-[#64748B] dark:text-slate-400'}`} />
                 {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
               </button>
             );
-
             if (sidebarCollapsed) {
-              return (
-                <Tooltip key={item.id} label={item.label} position="left">
-                  <div className="w-full">{buttonEl}</div>
-                </Tooltip>
-              );
+              return <Tooltip key={item.id} label={item.label} position="left"><div className="w-full">{buttonEl}</div></Tooltip>;
             }
             return buttonEl;
           })}
@@ -541,23 +572,32 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         <div className="p-3 space-y-1">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
-            const active = activeRoute === item.id;
+            const active = activeRoute === item.id || (item.id === 'assets' && activeRoute === 'extinguisher-instructions');
+            if (item.id === 'assets') {
+              return (
+                <div key={item.id} className="space-y-1">
+                  <button type="button" onClick={() => { setActiveRoute('assets'); setAssetsSubmenuOpen((open) => !open); }} aria-expanded={assetsSubmenuOpen}
+                    className={`relative w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-[13px] text-right min-h-[44px] transition-colors ${active ? "bg-[#EFF6FF] dark:bg-blue-950/50 text-[#14243A] dark:text-blue-100 font-semibold before:content-[''] before:absolute before:inset-y-2 before:right-0 before:w-[3px] before:rounded-l-full before:bg-[#2563EB]" : 'text-[#475569] dark:text-slate-300 font-medium hover:bg-[#F8FAFC] dark:hover:bg-slate-800/60'}`}>
+                    <Icon className="w-5 h-5 shrink-0" />
+                    <span className="flex-1">{item.label}</span>
+                    <ChevronDown className={`w-4 h-4 transition-transform ${assetsSubmenuOpen ? 'rotate-180' : ''}`} />
+                  </button>
+                  {assetsSubmenuOpen && (
+                    <div className="mr-5 pr-3 border-r border-[#D8E2EF] dark:border-slate-700">
+                      <button type="button" onClick={() => handleRoute('extinguisher-instructions')} aria-current={activeRoute === 'extinguisher-instructions' ? 'page' : undefined}
+                        className={`w-full flex items-center gap-2 px-3 py-2.5 rounded-lg text-xs text-right min-h-[42px] ${activeRoute === 'extinguisher-instructions' ? 'bg-[#EFF6FF] dark:bg-blue-950/50 text-[#1D4ED8] dark:text-blue-300 font-semibold' : 'text-[#475569] dark:text-slate-300 hover:bg-[#F8FAFC] dark:hover:bg-slate-800/60'}`}>
+                        <QrCode className="w-4 h-4" />
+                        <span>QR دستورالعمل کپسول‌ها</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            }
             return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleRoute(item.id)}
-                className={`relative w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-[13px] text-right min-h-[44px] transition-colors ${
-                  active
-                    ? "bg-[#EFF6FF] dark:bg-blue-950/50 text-[#14243A] dark:text-blue-100 font-semibold before:content-[''] before:absolute before:inset-y-2 before:right-0 before:w-[3px] before:rounded-l-full before:bg-[#2563EB]"
-                    : 'text-[#475569] dark:text-slate-300 font-medium hover:bg-[#F8FAFC] dark:hover:bg-slate-800/60'
-                }`}
-              >
-                <Icon
-                  className={`w-5 h-5 shrink-0 ${
-                    active ? 'text-[#2563EB] dark:text-blue-400' : 'text-[#64748B] dark:text-slate-400'
-                  }`}
-                />
+              <button key={item.id} type="button" onClick={() => handleRoute(item.id)}
+                className={`relative w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-[13px] text-right min-h-[44px] transition-colors ${active ? "bg-[#EFF6FF] dark:bg-blue-950/50 text-[#14243A] dark:text-blue-100 font-semibold before:content-[''] before:absolute before:inset-y-2 before:right-0 before:w-[3px] before:rounded-l-full before:bg-[#2563EB]" : 'text-[#475569] dark:text-slate-300 font-medium hover:bg-[#F8FAFC] dark:hover:bg-slate-800/60'}`}>
+                <Icon className={`w-5 h-5 shrink-0 ${active ? 'text-[#2563EB] dark:text-blue-400' : 'text-[#64748B] dark:text-slate-400'}`} />
                 <span>{item.label}</span>
               </button>
             );
