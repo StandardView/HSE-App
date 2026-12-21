@@ -321,9 +321,17 @@ export const ExtinguisherInstructionsModule: React.FC = () => {
           <meta charset="utf-8" />
           <meta name="viewport" content="width=device-width, initial-scale=1" />
           <title>چاپ گروهی QR دستورالعمل کپسول‌ها</title>
+          <link rel="preconnect" href="https://fonts.googleapis.com" />
+          <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+          <link
+            id="print-font-stylesheet"
+            rel="stylesheet"
+            href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700&display=swap"
+          />
           <style>
             * { box-sizing: border-box; }
-            html, body { margin: 0; padding: 0; font-family: Arial, sans-serif; color: #14243A; }
+            html, body { margin: 0; padding: 0; font-family: 'Vazirmatn', sans-serif; color: #14243A; }
+            .label, .label-name, .hint { font-family: 'Vazirmatn', sans-serif; }
             .sheet {
               width: 210mm;
               height: 297mm;
