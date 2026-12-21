@@ -215,7 +215,7 @@ export const ExtinguisherInstructionsModule: React.FC = () => {
                   <article class="label">
                     <img src="${label.image}" alt="QR ${label.name}" />
                     <div class="label-name">${label.name}</div>
-                    <div class="hint">اسکن برای مشاهده دستورالعمل</div>
+                    <div class="hint">برای مشاهده دستورالعمل اسکن کنید</div>
                   </article>
                 `
               )
@@ -274,7 +274,12 @@ export const ExtinguisherInstructionsModule: React.FC = () => {
         </head>
         <body>
           ${pageMarkup}
-          <script>window.onload = () => { setTimeout(() => window.print(), 250); };</script>
+          <script>
+            window.onload = async () => {
+              try { await document.fonts.ready; } catch (error) {}
+              setTimeout(() => window.print(), 250);
+            };
+          </script>
         </body>
       </html>
     `);
